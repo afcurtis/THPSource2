@@ -154,7 +154,7 @@ std::uint32_t button_texture(int picture, int* width, int* tall) {
 
 // The surface services of the texture layer (ddraw_*), and the one a draw handler asks: ddraw_hal_texture_for(surface) answers the HAL texture to draw the surface
 // with, uploading it when its pixels changed since the last answer (src/runtime/hal_texture_cache.hpp); 0 (untextured) when no video backend is set.
-bool call_surface_service(RetailMemory& memory, const std::string& name, const std::vector<std::uint32_t>& args, std::uint32_t& result) {
+bool call_surface_service(RetailMemory& memory, const std::string& name, const runtime::CallArgs& args, std::uint32_t& result) {
     if (name.compare(0, 6, "ddraw_") != 0) {
         return false;
     }

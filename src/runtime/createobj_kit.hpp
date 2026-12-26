@@ -175,8 +175,8 @@ private:
     // the bytes of a NUL-terminated string at a scratch address: the text of a reported call
     std::string text_at(Word address) { return m_.cstring(address, 0x100); }
     // a thiscall to a service: the object is the call's first argument
-    Word method(Word target, Word self, std::vector<Word> args = {}, std::string text = {}) {
-        args.insert(args.begin(), self);
+    Word method(Word target, Word self, CallArgs args = {}, std::string text = {}) {
+        args.insert_front(self);
         return engine_value(target, std::move(args), std::move(text));
     }
     // the virtual destructor of an object (slot 0, flag 1): the ports of this milestone run natively, any other class is a service

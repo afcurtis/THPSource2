@@ -54,7 +54,7 @@ void ot_log(const char* format, ...) {
 namespace opentony::kitdll {
 namespace {
 
-using Args = std::vector<std::uint32_t>;
+using Args = runtime::CallArgs;
 using Implementation = std::uint32_t (*)(const Args&, const std::string&);
 
 constexpr std::uint32_t kFailed = 0xffffffffu;
@@ -666,7 +666,7 @@ bool has_host_seam(std::uint32_t address) {
     return false;
 }
 
-bool call_host_seam(std::uint32_t address, const std::vector<std::uint32_t>& args, const std::string& text, std::uint32_t& result) {
+bool call_host_seam(std::uint32_t address, const runtime::CallArgs& args, const std::string& text, std::uint32_t& result) {
     for (const HostSeam& seam : kHostSeams) {
         if (seam.address == address) {
             result = seam.implementation(args, text);

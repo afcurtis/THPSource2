@@ -275,11 +275,11 @@ std::uint32_t LevelSelect::construct(std::uint32_t self) {
         w_.window_add(self, second);
     }
     // the globe, the level's name, the information windows and the mode menu
-    auto add_object = [&](std::uint32_t size, std::uint32_t constructor, std::vector<std::uint32_t> args, std::uint32_t slot) {
+    auto add_object = [&](std::uint32_t size, std::uint32_t constructor, CallArgs args, std::uint32_t slot) {
         const std::uint32_t memory = operator_new(size);
         std::uint32_t object = 0;
         if (memory != 0) {
-            args.insert(args.begin(), memory);
+            args.insert_front(memory);
             object = engine_value(constructor, std::move(args));
         }
         set_word_at(m_, self + slot, object);

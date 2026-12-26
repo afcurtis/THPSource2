@@ -198,8 +198,8 @@ private:
     Word screen_y(std::int32_t value);
     void link_primitive(Word prim, bool far_end);
     // a thiscall to a service: the object is the call's first argument
-    void thiscall_service(Word target, Word self, std::vector<Word> args = {}) {
-        args.insert(args.begin(), self);
+    void thiscall_service(Word target, Word self, CallArgs args = {}) {
+        args.insert_front(self);
         engine(target, std::move(args));
     }
     void slot_allocator(Word width, Word slots, Word x_address, Word y_address);

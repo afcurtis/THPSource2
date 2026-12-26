@@ -96,13 +96,13 @@ public:
     [[nodiscard]] std::int32_t find_entry(std::uint32_t self, std::uint32_t name, bool loaded_only);   // 0x004b5b00
 
     // a call through an object's vtable slot, reported as the service the slot's address names
-    void virtual_call(std::uint32_t object, std::uint32_t slot, std::vector<std::uint32_t> args = {});
+    void virtual_call(std::uint32_t object, std::uint32_t slot, CallArgs args = {});
 
 private:
     [[nodiscard]] static std::uint32_t entry(std::uint32_t self, std::int32_t index) {
         return self + kEntries + static_cast<std::uint32_t>(index) * kEntryStride;
     }
-    void service(std::uint32_t address, std::vector<std::uint32_t> args = {}, std::string text = {}) {
+    void service(std::uint32_t address, CallArgs args = {}, std::string text = {}) {
         s_.note(service_name(address), std::move(args), std::move(text));
     }
     [[nodiscard]] std::uint32_t service_value(std::uint32_t address) { return static_cast<std::uint32_t>(s_.value(service_name(address))); }

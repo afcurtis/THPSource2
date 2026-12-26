@@ -95,7 +95,7 @@ public:
     void font_test_loop();                                                           // 0x00449b40
 
 private:
-    void service(std::uint32_t address, std::vector<std::uint32_t> args = {}, std::string text = {});
+    void service(std::uint32_t address, CallArgs args = {}, std::string text = {});
     [[nodiscard]] std::uint32_t service_value(std::uint32_t address);
 
     RetailMemory& m_;

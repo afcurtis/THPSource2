@@ -36,7 +36,7 @@ void MenuToolkit::write_string(std::uint32_t dest, const std::string& value) {
 //     7 engine, 8 set text (the row has a 9th: set column)
 //   0x00518eb0 the slider's text part: 0 delete (adjusting thunk), 1 position, 2 draw, 3 highlight, 4 value, 5 adjust, 6 nothing, 7 engine thunk
 //   0x00518ea8 MenuSlider (the dots): 0 delete, 1 engine;   0x00518ea0 MenuDots: 0 delete, 1 returns zero
-void MenuToolkit::vcall_item(const char* name, std::uint32_t object, std::uint32_t slot, std::vector<std::uint32_t> args) {
+void MenuToolkit::vcall_item(const char* name, std::uint32_t object, std::uint32_t slot, CallArgs args) {
     const std::uint32_t vt = word_at(m_, object);
     const bool text_like = vt == kMenuVtText || vt == kMenuVtRow || vt == kMenuVtTextScaled || vt == kMenuVtSliderDots;
     const bool control_like = vt == kMenuVtControl || vt == kMenuVtControlB;
@@ -129,7 +129,7 @@ void MenuToolkit::vcall_item(const char* name, std::uint32_t object, std::uint32
 //   0x00518ef8 MenuList: 0 delete, 1 arrows, 2 layout, 3 draw, 4 snap, 5 navigate, 6 add, 7 engine
 //   0x00518f18 ScrollList: the same, with the scrolling methods;   0x00518f38 MenuGrid: 0 delete, 1 engine
 //   0x00518f40 NameEntry: 0 delete, 1 window update, 2 draw;   0x00518f60 MenuWrapper: 0 delete, 1 test complete, 2 poll, 3 id
-void MenuToolkit::vcall_list(const char* name, std::uint32_t object, std::uint32_t slot, std::vector<std::uint32_t> args) {
+void MenuToolkit::vcall_list(const char* name, std::uint32_t object, std::uint32_t slot, CallArgs args) {
     const std::uint32_t vt = word_at(m_, object);
     const std::uint32_t a0 = args.empty() ? 0 : args[0];
     if (vt == kMenuVtList || vt == kMenuVtScrollList) {

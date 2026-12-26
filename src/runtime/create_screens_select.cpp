@@ -96,7 +96,7 @@ void CreateScreens::select_write_line(const std::string& text) {
 }
 
 // A virtual call on a dialog or a help box: the confirm box and the text box run their own methods; any other object is reported.
-void CreateScreens::dialog_call(std::uint32_t dialog, std::uint32_t slot, std::vector<std::uint32_t> args) {
+void CreateScreens::dialog_call(std::uint32_t dialog, std::uint32_t slot, CallArgs args) {
     if (word_at(m_, dialog) == kVtTextBox) {
         if (slot == 0) {
             box_delete(dialog, args.empty() ? 0 : args[0]);

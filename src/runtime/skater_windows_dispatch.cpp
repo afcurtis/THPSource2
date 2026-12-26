@@ -7,7 +7,7 @@ using namespace opentony::runtime::autoviews;
 
 // Virtual dispatch for the pages (the toolkit's extra dispatcher): the slots a page implements itself run natively; anything else is reported by
 // the caller. Slot 0 deletes, 1 updates, 2 draws (x, y); the points block's slot 4 refreshes it.
-bool SkaterWindows::dispatch(std::uint32_t object, std::uint32_t slot, const std::vector<std::uint32_t>& args) {
+bool SkaterWindows::dispatch(std::uint32_t object, std::uint32_t slot, const CallArgs& args) {
     const std::uint32_t vt = word_at(m_, object);
     const std::uint32_t a0 = args.empty() ? 0 : args[0];
     const std::uint32_t a1 = args.size() < 2 ? 0 : args[1];

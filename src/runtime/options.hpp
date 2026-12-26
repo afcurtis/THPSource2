@@ -149,8 +149,8 @@ public:
 
     // The virtual methods of the window-base classes, run natively: offered to the menu toolkit (set_extra_dispatch) and to the window base (set_dispatch, by service
     // name) so that a child of a real class is not reported as a service. The per-frame hook (slot 7) is never dispatched.
-    bool dispatch(std::uint32_t object, std::uint32_t slot, const std::vector<std::uint32_t>& args);
-    bool dispatch_named(const char* name, std::uint32_t object, const std::vector<std::uint32_t>& args);
+    bool dispatch(std::uint32_t object, std::uint32_t slot, const CallArgs& args);
+    bool dispatch_named(const char* name, std::uint32_t object, const CallArgs& args);
 
 private:
     // the poll of each state of the window (the targets of the step's jump table)
@@ -170,7 +170,7 @@ private:
     bool nav_edge();
     void nav_sound();
     void drop_page(std::uint32_t self, std::uint32_t slot, std::uint32_t line);
-    std::uint32_t make_page(std::uint32_t self, std::uint32_t slot, std::uint32_t line, std::uint32_t size, std::uint32_t constructor, std::vector<std::uint32_t> args);
+    std::uint32_t make_page(std::uint32_t self, std::uint32_t slot, std::uint32_t line, std::uint32_t size, std::uint32_t constructor, CallArgs args);
 };
 
 }  // namespace opentony::runtime::frontend

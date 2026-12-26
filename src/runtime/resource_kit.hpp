@@ -94,12 +94,12 @@ public:
     std::uint32_t alloc_record();                                                       // 0x004d9880
 
 private:
-    void service(std::uint32_t address, std::vector<std::uint32_t> args = {});
+    void service(std::uint32_t address, CallArgs args = {});
     [[nodiscard]] std::uint32_t service_value(std::uint32_t address);
     // a retail function reported by address, and its answer
-    [[nodiscard]] std::uint32_t call(std::uint32_t address, std::vector<std::uint32_t> args = {});
+    [[nodiscard]] std::uint32_t call(std::uint32_t address, CallArgs args = {});
     // a virtual call: the object first, the slot's target named so the resolver finds the method by address
-    [[nodiscard]] std::uint32_t virtual_call(std::uint32_t target, std::vector<std::uint32_t> args);
+    [[nodiscard]] std::uint32_t virtual_call(std::uint32_t target, CallArgs args);
     void put_string(std::uint32_t destination, const std::string& text);
     [[nodiscard]] std::uint32_t font_slot_of(std::uint32_t name);
     [[nodiscard]] std::uint32_t find_entry_text(std::uint32_t buffer, const std::string& name, std::uint32_t size_out);

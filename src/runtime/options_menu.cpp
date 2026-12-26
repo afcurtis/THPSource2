@@ -642,13 +642,13 @@ void OptionsScreen::nav_sound() {
 
 // A page is built when the entry that opens it is chosen: the state moves, the slot must be empty ("Possible memory leak"), and the page's constructor is a seam.
 std::uint32_t OptionsScreen::make_page(std::uint32_t self, std::uint32_t slot, std::uint32_t line, std::uint32_t size, std::uint32_t constructor,
-                                       std::vector<std::uint32_t> args) {
+                                       CallArgs args) {
     (void)line;
     check(word_at(m_, self + slot) == 0, kMsgLeak);
     const std::uint32_t memory = operator_new(size);
     std::uint32_t page = 0;
     if (memory != 0) {
-        args.insert(args.begin(), memory);
+        args.insert_front(memory);
         page = engine_value(constructor, std::move(args));
     }
     set_word_at(m_, self + slot, page);

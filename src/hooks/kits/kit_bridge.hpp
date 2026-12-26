@@ -58,7 +58,7 @@ struct NativeEntry {
 
 // standalone_seams.cpp: the out-of-scope retail functions (re/symbols/seams.yml) a standalone program implements itself. True when
 // the seam at `address` has an implementation, with its result in `result`.
-bool call_seam(std::uint32_t address, const std::vector<std::uint32_t>& args, const std::string& text, std::uint32_t& result);
+bool call_seam(std::uint32_t address, const runtime::CallArgs& args, const std::string& text, std::uint32_t& result);
 // standalone_seams.cpp: whether the seam at `address` has an implementation of the standalone (any of the files below, or the table of standalone_seams.cpp itself); a native
 // is not a seam (kNatives answers for it). The report of OT_SEAMS_REPORT and tests/test_standalone_seams.py ask this of every seam of seam_addresses_generated.hpp.
 bool seam_implemented(std::uint32_t address);
@@ -69,7 +69,7 @@ void standalone_advance_clock(std::uint64_t micros);
 std::uint32_t standalone_sleep_tick();
 // standalone_host.cpp (8c): the C runtime's corners, upstream zlib, WINMAIN's settings / file search / display modes, DirectPlay's single-player answers and the functions that
 // data tables hold (re/config/table_seams.yml)
-bool call_host_seam(std::uint32_t address, const std::vector<std::uint32_t>& args, const std::string& text, std::uint32_t& result);
+bool call_host_seam(std::uint32_t address, const runtime::CallArgs& args, const std::string& text, std::uint32_t& result);
 bool has_host_seam(std::uint32_t address);
 // the x87 precision control the game has set through _controlfp, in the unit's encoding (0 = 24 bits, 2 = 53, 3 = 64)
 unsigned standalone_precision();
@@ -84,7 +84,7 @@ void platform_drain_messages();   // the thread's Windows messages (retail's pum
 bool platform_realtime();
 std::uint32_t platform_input_polls();
 // standalone_audio.cpp (8a): the voices of the sound front (Audio_PlaySound ... Audio_FreeSoundBank) and the sound bank load on the HAL's audio service
-bool call_audio_seam(std::uint32_t address, const std::vector<std::uint32_t>& args, const std::string& text, std::uint32_t& result);
+bool call_audio_seam(std::uint32_t address, const runtime::CallArgs& args, const std::string& text, std::uint32_t& result);
 bool has_audio_seam(std::uint32_t address);
 void audio_free_banks(int first, int count);            // the level set's swap (standalone_level_set.cpp)
 void audio_mark_banks_unloaded(int first, int count);
@@ -93,17 +93,17 @@ int audio_chime(const std::int16_t* samples, std::uint32_t count, int& sound);  
 void audio_keep_crowd();                                // Skatestreet's crowd copied before the level set writes over bank 9
 // standalone_movie.cpp (5.3b): the Bink seams (SetupFullScreenMovie ... CloseBinkMovie, and _beginthread for the music thread) and the
 // Bink imports the natives report by name (`win32_BinkWait` ...). True when the address or the name is one of theirs.
-bool call_movie_seam(std::uint32_t address, const std::vector<std::uint32_t>& args, const std::string& text, std::uint32_t& result);
+bool call_movie_seam(std::uint32_t address, const runtime::CallArgs& args, const std::string& text, std::uint32_t& result);
 bool has_movie_seam(std::uint32_t address);
 bool movie_presenting();                 // the present being made is a full screen movie's frame
 std::uint32_t movie_overlay_texture();   // the HAL texture of the open in-game clip (the level select's video box), 0 when there is none
-bool call_movie_service(const std::string& name, const std::vector<std::uint32_t>& args, std::uint32_t& result);
+bool call_movie_service(const std::string& name, const runtime::CallArgs& args, std::uint32_t& result);
 // standalone_files.cpp (7b): FileIO_BackendOpen / Seek / Read / Close over a directory (OPENTONY_DATA_DIR)
-bool call_file_seam(std::uint32_t address, const std::vector<std::uint32_t>& args, const std::string& text, std::uint32_t& result);
+bool call_file_seam(std::uint32_t address, const runtime::CallArgs& args, const std::string& text, std::uint32_t& result);
 bool has_file_seam(std::uint32_t address);
 // standalone_surfaces.cpp (7b): the DirectDraw surfaces of the texture layer, as the named services `ddraw_create_surface` ... `ddraw_surface_pixel_format`
 // (src/runtime/surface_store.hpp). True when `name` is one of them. The addresses in `args` are retail addresses in `memory`.
-bool call_surface_service(RetailMemory& memory, const std::string& name, const std::vector<std::uint32_t>& args, std::uint32_t& result);
+bool call_surface_service(RetailMemory& memory, const std::string& name, const runtime::CallArgs& args, std::uint32_t& result);
 // The pixels of a surface of the store, rows packed (width * bytes per pixel), for the function-level oracle (src/hooks/oracle_script.h); false when there is no such surface.
 bool read_surface(RetailMemory& memory, std::uint32_t handle, std::uint32_t& width, std::uint32_t& height, std::uint32_t& bytes_per_pixel,
                   std::vector<std::uint8_t>& pixels);
@@ -122,8 +122,8 @@ void session_stop();   // the end of a run that has what it came for: closes the
 // standalone_scenario.cpp (10f): a Warehouse scenario (OT_SCENARIO) in the standalone: the retail capture's frontend bootstrap, input injection and physics-frame recorder.
 // `before` may change the arguments or answer the call itself (true, the answer in `result`); `live` maps a Kit address to where the memory really is
 bool scenario_active();
-bool scenario_before_call(std::uint32_t address, std::vector<std::uint32_t>& args, const char* caller, std::uint32_t (*live)(std::uint32_t), std::uint32_t& result);
-void scenario_after_call(std::uint32_t address, const std::vector<std::uint32_t>& args, std::uint32_t (*live)(std::uint32_t));
+bool scenario_before_call(std::uint32_t address, runtime::CallArgs& args, const char* caller, std::uint32_t (*live)(std::uint32_t), std::uint32_t& result);
+void scenario_after_call(std::uint32_t address, const runtime::CallArgs& args, std::uint32_t (*live)(std::uint32_t));
 void scenario_after_keyboard();
 void scenario_before_bindings();
 void scenario_after_bindings();
@@ -132,7 +132,7 @@ std::uint32_t standalone_boot();
 std::uint32_t standalone_zone_block();   // where the cold boot placed the game's memory zones (standalone_seams.cpp; OT_ZONE_BLOCK)
 bool standalone_booting();
 // kit_dll.cpp (standalone): call a native or a seam by its retail address, as a Kit's engine(...) call does
-std::uint32_t call_native_or_seam(std::uint32_t address, const std::vector<std::uint32_t>& args);
+std::uint32_t call_native_or_seam(std::uint32_t address, const runtime::CallArgs& args);
 runtime::RetailMemory& kit_memory();   // the process's one RetailMemory, for a runtime function the host asks itself (gap_gates::current)
 
 // a named service (`file_open`, `sprite_construct`) and the retail function it stands for

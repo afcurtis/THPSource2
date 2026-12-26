@@ -246,9 +246,9 @@ public:
     // A virtual call on a menu item / on a list, grid, window or wrapper: an object of one of this toolkit's classes (its vtable pointer
     // says which) runs the method natively, anything else (a fake object of a probe, an engine class) is reported as the service `name`.
     // Phase 4.10d: a class the toolkit does not know (the skater windows' own items and windows) is offered to the extra dispatcher first.
-    void vcall_item(const char* name, std::uint32_t object, std::uint32_t slot, std::vector<std::uint32_t> args = {});
-    void vcall_list(const char* name, std::uint32_t object, std::uint32_t slot, std::vector<std::uint32_t> args = {});
-    using ExtraDispatch = std::function<bool(std::uint32_t object, std::uint32_t slot, const std::vector<std::uint32_t>& args)>;
+    void vcall_item(const char* name, std::uint32_t object, std::uint32_t slot, CallArgs args = {});
+    void vcall_list(const char* name, std::uint32_t object, std::uint32_t slot, CallArgs args = {});
+    using ExtraDispatch = std::function<bool(std::uint32_t object, std::uint32_t slot, const CallArgs& args)>;
     void set_extra_dispatch(ExtraDispatch dispatch) { extra_ = std::move(dispatch); }
 
     // The font copy every menu constructor makes: a Font object's 0x14c-byte state is copied field by field (the original copies +4..+0x4a
@@ -259,13 +259,16 @@ private:
     void check(bool condition, std::uint32_t message) { s_.check(condition, message); }
     // A class the toolkit does not route: reported as the service `name` (a replay's), or with a host attached as the call of the address the object's vtable holds in the slot
     // (`vcall_<address>`, a thiscall with the object in ECX), which the host resolves to the native or retail function there.
-    void vcall(const char* name, std::uint32_t slot, std::uint32_t object, std::vector<std::uint32_t> args = {}, std::string text = {}) {
-        std::vector<std::uint32_t> all{object};
-        all.insert(all.end(), args.begin(), args.end());
+    void vcall(const char* name, std::uint32_t slot, std::uint32_t object, CallArgs args = {}, std::string text = {}) {
+        CallArgs all{object};
+        all.append(args);
         if (s_.live()) {
-            char target[24];
-            std::snprintf(target, sizeof target, "vcall_%08x", guest::read_scalar<std::uint32_t>(m_, guest::read_scalar<std::uint32_t>(m_, object) + 4 * slot));
-            s_.note(target, std::move(all), std::move(text));
+            const std::uint32_t address = guest::read_scalar<std::uint32_t>(m_, guest::read_scalar<std::uint32_t>(m_, object) + 4 * slot);
+            if (!s_.call_address(address, all, text, true)) {
+                char target[24];
+                std::snprintf(target, sizeof target, "vcall_%08x", address);
+                s_.note(target, std::move(all), std::move(text));
+            }
             s_.rename_pending(name);
             return;
         }

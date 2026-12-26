@@ -170,7 +170,7 @@ public:
 
 private:
     // the shell's helpers
-    std::uint32_t screen_call(std::uint32_t address, std::vector<std::uint32_t> args, std::string text = {});
+    std::uint32_t screen_call(std::uint32_t address, CallArgs args, std::string text = {});
     std::uint32_t local_argument(std::uint32_t value);
     void new_database();
     void delete_database();

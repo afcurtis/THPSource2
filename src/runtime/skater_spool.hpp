@@ -92,7 +92,7 @@ public:
 
 private:
     [[nodiscard]] static std::uint32_t row(std::int32_t skater) { return kRows + static_cast<std::uint32_t>(skater) * kRowStride; }
-    void service(std::uint32_t address, std::vector<std::uint32_t> args = {}, std::string text = {}) {
+    void service(std::uint32_t address, CallArgs args = {}, std::string text = {}) {
         s_.note(pspool::service_name(address), std::move(args), std::move(text));
     }
     [[nodiscard]] std::uint32_t service_value(std::uint32_t address) { return static_cast<std::uint32_t>(s_.value(pspool::service_name(address))); }

@@ -49,7 +49,7 @@ constexpr std::uint32_t kLevelNames[10] = {0x0052cc14, 0x0052cc0c, 0x0052cc08, 0
 
 // a screen call that answers through a stack local: the answer is the next scripted value in a replay; live, the screen has written it through the result pointer
 // (the second argument) and the call itself returns nothing (milestone 9a: the main menu's answer read as 0 and the shell showed the main menu again)
-std::uint32_t FrontScreens::screen_call(std::uint32_t address, std::vector<std::uint32_t> args, std::string text) {
+std::uint32_t FrontScreens::screen_call(std::uint32_t address, CallArgs args, std::string text) {
     const std::uint32_t result = args.size() > 1 ? args[1] : 0;
     engine(address, std::move(args), std::move(text));
     if (s_.live() && result != 0) {

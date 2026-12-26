@@ -158,8 +158,8 @@ public:
 
     // The virtual methods of the window-base classes and of this screen's own classes, run natively: offered to the menu toolkit (set_extra_dispatch)
     // and to the window base (set_dispatch, by service name) so that a child of a real class is not reported as a service.
-    bool dispatch(std::uint32_t object, std::uint32_t slot, const std::vector<std::uint32_t>& args);
-    bool dispatch_named(const char* name, std::uint32_t object, const std::vector<std::uint32_t>& args);
+    bool dispatch(std::uint32_t object, std::uint32_t slot, const CallArgs& args);
+    bool dispatch_named(const char* name, std::uint32_t object, const CallArgs& args);
 
     // ---- the small methods of the other classes the select window calls ----
     [[nodiscard]] bool view_is_custom(std::uint32_t view);                                   // 0x004a5380

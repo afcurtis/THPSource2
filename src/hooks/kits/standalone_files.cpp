@@ -37,7 +37,7 @@
 namespace opentony::kitdll {
 namespace {
 
-using Args = std::vector<std::uint32_t>;
+using Args = runtime::CallArgs;
 
 constexpr std::size_t kSlots = 10;  // FileIO_FindFreeBackendSlot scans ten
 constexpr std::uint32_t kFailed = 0xffffffffu;
@@ -434,7 +434,7 @@ bool has_file_seam(std::uint32_t address) {
            address == kPCwrite;
 }
 
-bool call_file_seam(std::uint32_t address, const std::vector<std::uint32_t>& args, const std::string&, std::uint32_t& result) {
+bool call_file_seam(std::uint32_t address, const runtime::CallArgs& args, const std::string&, std::uint32_t& result) {
     switch (address) {
     case kBackendOpen:
         result = backend_open(args);

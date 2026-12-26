@@ -45,7 +45,7 @@ struct AddressHost final : ServiceHost {
         names.push_back(name);
         return 1;
     }
-    bool call_address(std::uint32_t address, std::vector<std::uint32_t>& args, const std::string&, bool virtual_call, std::uint32_t& result) override {
+    bool call_address(std::uint32_t address, opentony::runtime::CallArgs& args, const std::string&, bool virtual_call, std::uint32_t& result) override {
         calls.push_back(address + (virtual_call ? 1 : 0));
         result = args.empty() ? 0 : args.back() * 3;
         return true;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "call_args.hpp"
 #include "retail_memory.hpp"
 
 #include <cstdint>
@@ -79,7 +80,7 @@ public:
     std::uint32_t surface_desc(std::uint32_t surface, std::uint32_t out);
 
     // the services above by name; false when `name` is none of them
-    bool call(const std::string& name, const std::vector<std::uint32_t>& args, std::uint32_t& result);
+    bool call(const std::string& name, const CallArgs& args, std::uint32_t& result);
 
     [[nodiscard]] const Surface* find(std::uint32_t handle) const {
         const auto it = surfaces_.find(handle);

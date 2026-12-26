@@ -109,14 +109,20 @@ public:
     void initials_set_letters(std::uint32_t self, std::uint32_t a, std::uint32_t b, std::uint32_t c);   // 0x004193c0
 
     // Virtual dispatch for objects of these classes (the toolkit's extra dispatcher): returns false for any other object.
-    bool dispatch(std::uint32_t object, std::uint32_t slot, const std::vector<std::uint32_t>& args);
+    bool dispatch(std::uint32_t object, std::uint32_t slot, const CallArgs& args);
 
 private:
     void check(bool condition, std::uint32_t message) { s_.check(condition, message); }
-    void engine(std::uint32_t address, std::vector<std::uint32_t> args = {}, std::string text = {}) {
+    void engine(std::uint32_t address, CallArgs args = {}, std::string text = {}) {
+        if (s_.call_address(address, args, text, false)) {
+            return;
+        }
         s_.note(engine_name(address), std::move(args), std::move(text));
     }
-    std::uint32_t engine_value(std::uint32_t address, std::vector<std::uint32_t> args = {}, std::string text = {}) {
+    std::uint32_t engine_value(std::uint32_t address, CallArgs args = {}, std::string text = {}) {
+        if (s_.call_address(address, args, text, false)) {
+            return s_.take_result();
+        }
         engine(address, std::move(args), std::move(text));
         return static_cast<std::uint32_t>(s_.value(engine_name(address)));
     }

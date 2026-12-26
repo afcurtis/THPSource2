@@ -414,7 +414,7 @@ bool scenario_active() {
 }
 
 // before a call the resolver makes: the frontend's seams answer or change it, the physics frame is observed. `live` maps a Kit address to where the memory really is.
-bool scenario_before_call(std::uint32_t address, std::vector<std::uint32_t>& args, const char* caller, std::uint32_t (*live)(std::uint32_t), std::uint32_t& result) {
+bool scenario_before_call(std::uint32_t address, runtime::CallArgs& args, const char* caller, std::uint32_t (*live)(std::uint32_t), std::uint32_t& result) {
     Scenario& sc = g_scenario;
     result = 0;
     if (address == kPhysicsFrame && !args.empty()) {
@@ -467,7 +467,7 @@ bool scenario_before_call(std::uint32_t address, std::vector<std::uint32_t>& arg
     return false;
 }
 
-void scenario_after_call(std::uint32_t address, const std::vector<std::uint32_t>& args, std::uint32_t (*live)(std::uint32_t)) {
+void scenario_after_call(std::uint32_t address, const runtime::CallArgs& args, std::uint32_t (*live)(std::uint32_t)) {
     Scenario& sc = g_scenario;
     if (address == kPhysicsFrame) {
         physics_after();

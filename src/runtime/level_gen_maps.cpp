@@ -23,11 +23,11 @@ void LevelGen::free_block(std::uint32_t block) { s_.note("mem_delete", {block});
 
 void LevelGen::log(std::uint32_t format) { s_.note("printf_log", {format}); }
 
-void LevelGen::engine(std::uint32_t address, std::vector<std::uint32_t> args, std::string text) {
+void LevelGen::engine(std::uint32_t address, CallArgs args, std::string text) {
     s_.note(pspool::service_name(address), std::move(args), std::move(text));
 }
 
-std::uint32_t LevelGen::engine_value(std::uint32_t address, std::vector<std::uint32_t> args) {
+std::uint32_t LevelGen::engine_value(std::uint32_t address, CallArgs args) {
     s_.note(pspool::service_name(address), std::move(args));
     return static_cast<std::uint32_t>(s_.value(pspool::service_name(address)));
 }

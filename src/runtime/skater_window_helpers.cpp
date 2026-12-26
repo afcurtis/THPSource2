@@ -639,7 +639,7 @@ void SkaterWindowHelpers::initials_set_letters(std::uint32_t self, std::uint32_t
 
 // The slot numbers are the method numbers of the toolkit (see menu_dispatch.cpp): 0 delete, 1 position, 2 draw, 3 highlight, 4 value,
 // 5 step, 6 nothing, 7 engine, 8 set text, 9 set column. A slot a class does not implement natively falls through (the caller reports it).
-bool SkaterWindowHelpers::dispatch(std::uint32_t object, std::uint32_t slot, const std::vector<std::uint32_t>& args) {
+bool SkaterWindowHelpers::dispatch(std::uint32_t object, std::uint32_t slot, const CallArgs& args) {
     const std::uint32_t vt = word_at(m_, object);
     const std::uint32_t a0 = args.empty() ? 0 : args[0];
     const std::uint32_t a1 = args.size() < 2 ? 0 : args[1];

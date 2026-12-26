@@ -15,7 +15,7 @@ std::int32_t s(std::uint32_t v) { return static_cast<std::int32_t>(v); }
 
 // The vtable slots of the classes below (slot n is method n): 0 deleting destructor, 1 per-frame update, 2 draw (x, y), 4 the skater view's load, 5 and 6 the
 // snaps. The per-frame hook (slot 7) is an engine function and is never dispatched here.
-bool PlayerSelect::dispatch(std::uint32_t object, std::uint32_t slot, const std::vector<std::uint32_t>& args) {
+bool PlayerSelect::dispatch(std::uint32_t object, std::uint32_t slot, const CallArgs& args) {
     const std::uint32_t vt = word_at(m_, object);
     const std::uint32_t a0 = args.empty() ? 0 : args[0];
     const std::uint32_t a1 = args.size() < 2 ? 0 : args[1];
@@ -166,7 +166,7 @@ bool PlayerSelect::dispatch(std::uint32_t object, std::uint32_t slot, const std:
 }
 
 // The window base reports a child's virtual call by service name; these are the names of slots 0, 1, 2, 5 and 6.
-bool PlayerSelect::dispatch_named(const char* name, std::uint32_t object, const std::vector<std::uint32_t>& args) {
+bool PlayerSelect::dispatch_named(const char* name, std::uint32_t object, const CallArgs& args) {
     std::uint32_t slot = 0xff;
     if (std::strcmp(name, kVirtualDelete) == 0) {
         slot = 0;

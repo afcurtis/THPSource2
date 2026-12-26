@@ -146,7 +146,7 @@ public:
 
     // A virtual call on a screen's dialog or help box: a confirm box (vtable 0x00518784: 0 delete, 1 draw, 2 update) or a text box (0x0051877c: 0 delete,
     // 1 draw) runs its own method, anything else is reported as a service.
-    void dialog_call(std::uint32_t dialog, std::uint32_t slot, std::vector<std::uint32_t> args = {});
+    void dialog_call(std::uint32_t dialog, std::uint32_t slot, CallArgs args = {});
 
 private:
     // The select screen's stack buffer for a formatted line (create_screens_select.cpp)

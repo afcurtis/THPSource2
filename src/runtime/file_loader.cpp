@@ -26,7 +26,7 @@ constexpr const char* kAlloc = "alloc";                     // FileIO_AllocLoade
 
 }  // namespace
 
-void FileLoader::service(std::uint32_t address, std::vector<std::uint32_t> args, std::string text) {
+void FileLoader::service(std::uint32_t address, CallArgs args, std::string text) {
     s_.note(pspool::service_name(address), std::move(args), std::move(text));
 }
 

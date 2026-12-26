@@ -48,12 +48,12 @@ private:
     using Word = std::uint32_t;
     // the card manager's calls, reported with the card first
     Word card(Word self) const { return self + kMmuCard; }
-    Word card_value(Word address, Word self, std::vector<Word> args = {}) {
-        args.insert(args.begin(), card(self));
+    Word card_value(Word address, Word self, CallArgs args = {}) {
+        args.insert_front(card(self));
         return engine_value(address, std::move(args));
     }
-    void card_call(Word address, Word self, std::vector<Word> args = {}) {
-        args.insert(args.begin(), card(self));
+    void card_call(Word address, Word self, CallArgs args = {}) {
+        args.insert_front(card(self));
         engine(address, std::move(args));
     }
     // a formatted line in a scratch buffer (the screens' stack locals)

@@ -189,15 +189,15 @@ private:
     [[nodiscard]] std::uint32_t alloc(std::uint32_t size, std::uint32_t heap = 0, std::uint32_t one = 1, std::uint32_t last = 0);
     void free_block(std::uint32_t block);
     void log(std::uint32_t format);
-    void engine(std::uint32_t address, std::vector<std::uint32_t> args = {}, std::string text = {});
-    [[nodiscard]] std::uint32_t engine_value(std::uint32_t address, std::vector<std::uint32_t> args = {});
+    void engine(std::uint32_t address, CallArgs args = {}, std::string text = {});
+    [[nodiscard]] std::uint32_t engine_value(std::uint32_t address, CallArgs args = {});
     void put_string(std::uint32_t at, const std::string& text);
     void init_record(std::uint32_t record);
     void mem_copy(std::uint32_t destination, std::uint32_t source, std::uint32_t size);
     [[nodiscard]] std::uint32_t op_new(std::uint32_t size);
     void turn_piece(std::uint32_t piece, std::uint32_t in, std::uint32_t rotation, std::int32_t& offset_a, std::int32_t& offset_b);
     void build_pieces(std::uint32_t self, bool park);
-    [[nodiscard]] std::uint32_t virtual_call(std::uint32_t object, std::uint32_t slot, std::vector<std::uint32_t> args = {});
+    [[nodiscard]] std::uint32_t virtual_call(std::uint32_t object, std::uint32_t slot, CallArgs args = {});
 
     RetailMemory& m_;
     RetailServices& s_;

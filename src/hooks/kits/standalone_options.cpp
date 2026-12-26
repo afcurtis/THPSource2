@@ -1552,7 +1552,7 @@ int options_choose_skater(int skater, int look) {
     return static_cast<int>(retail<std::uint32_t>(kSkaterSlot + kSlotCostume));
 }
 
-bool options_before_call(std::uint32_t address, std::vector<std::uint32_t>& args, const char* caller, std::uint32_t (*live)(std::uint32_t), std::uint32_t& result) {
+bool options_before_call(std::uint32_t address, runtime::CallArgs& args, const char* caller, std::uint32_t (*live)(std::uint32_t), std::uint32_t& result) {
     QuickStart& q = g_quick;
     const GameOptions& o = game_options();
     result = 0;
@@ -1622,7 +1622,7 @@ bool options_before_call(std::uint32_t address, std::vector<std::uint32_t>& args
     return false;
 }
 
-void options_after_call(std::uint32_t address,const std::vector<std::uint32_t>& args, std::uint32_t (*live)(std::uint32_t)) {
+void options_after_call(std::uint32_t address,const runtime::CallArgs& args, std::uint32_t (*live)(std::uint32_t)) {
     QuickStart& q = g_quick;
     if (address == kMainMenuScreen && q.answer_armed && args.size() >= 2) {
         q.answer_armed = false;

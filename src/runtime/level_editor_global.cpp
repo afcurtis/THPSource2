@@ -45,7 +45,7 @@ std::string service_name(std::uint32_t address) {
 }
 }  // namespace
 
-void LevelEditor::engine(std::uint32_t address, std::vector<std::uint32_t> args, std::string text) {
+void LevelEditor::engine(std::uint32_t address, CallArgs args, std::string text) {
     if (dispatch_) {
         (void)dispatch_(address, args);
         return;
@@ -53,7 +53,7 @@ void LevelEditor::engine(std::uint32_t address, std::vector<std::uint32_t> args,
     s_.note(service_name(address), std::move(args), std::move(text));
 }
 
-std::uint32_t LevelEditor::engine_value(std::uint32_t address, std::vector<std::uint32_t> args, std::string text) {
+std::uint32_t LevelEditor::engine_value(std::uint32_t address, CallArgs args, std::string text) {
     if (dispatch_) {
         return dispatch_(address, args);
     }
@@ -62,9 +62,9 @@ std::uint32_t LevelEditor::engine_value(std::uint32_t address, std::vector<std::
 }
 
 // a virtual call on an engine object: the slot of its class's vtable is the service (the object comes first).
-std::uint32_t LevelEditor::virtual_call(std::uint32_t object, std::uint32_t slot, std::vector<std::uint32_t> args, std::string text) {
+std::uint32_t LevelEditor::virtual_call(std::uint32_t object, std::uint32_t slot, CallArgs args, std::string text) {
     const std::uint32_t target = word_at(m_, word_at(m_, object) + 4 * slot);
-    args.insert(args.begin(), object);
+    args.insert_front(object);
     return engine_value(target, std::move(args), std::move(text));
 }
 
@@ -131,7 +131,7 @@ std::string LevelEditor::bytes_text(std::uint32_t at, std::uint32_t size) {
 }
 
 // a service that writes `size` bytes through the pointer argument `destination`: the replay's script holds them, a word at a time
-void LevelEditor::engine_fill(std::uint32_t address, std::vector<std::uint32_t> args, std::string text, std::uint32_t destination, std::uint32_t size) {
+void LevelEditor::engine_fill(std::uint32_t address, CallArgs args, std::string text, std::uint32_t destination, std::uint32_t size) {
     engine(address, std::move(args), std::move(text));
     if (replay()) {
         for (std::uint32_t at = 0; at < size; at += 4) {
@@ -143,7 +143,7 @@ void LevelEditor::engine_fill(std::uint32_t address, std::vector<std::uint32_t> 
     }
 }
 
-std::uint32_t LevelEditor::engine_out(std::uint32_t address, std::vector<std::uint32_t> args, std::uint32_t out, bool answers, std::string text) {
+std::uint32_t LevelEditor::engine_out(std::uint32_t address, CallArgs args, std::uint32_t out, bool answers, std::string text) {
     if (dispatch_) {
         return dispatch_(address, args);
     }
@@ -155,7 +155,7 @@ std::uint32_t LevelEditor::engine_out(std::uint32_t address, std::vector<std::ui
     return answers ? static_cast<std::uint32_t>(s_.value(name)) : 0;
 }
 
-std::uint32_t LevelEditor::engine_fill_value(std::uint32_t address, std::vector<std::uint32_t> args, std::string text, std::uint32_t destination, std::uint32_t size) {
+std::uint32_t LevelEditor::engine_fill_value(std::uint32_t address, CallArgs args, std::string text, std::uint32_t destination, std::uint32_t size) {
     if (dispatch_) {
         return dispatch_(address, args);
     }

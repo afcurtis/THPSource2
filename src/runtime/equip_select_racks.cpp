@@ -1054,7 +1054,7 @@ void EquipSelect::truck_move(std::uint32_t self, std::uint32_t direction) {
 
 // The slots of the classes below: 0 deleting destructor, 1 update, 2 draw (x, y), 3 the racks' move, 5 and 6 the snaps. The per-frame hook (slot 7) is an engine
 // function and is never dispatched here.
-bool EquipSelect::dispatch(std::uint32_t object, std::uint32_t slot, const std::vector<std::uint32_t>& args) {
+bool EquipSelect::dispatch(std::uint32_t object, std::uint32_t slot, const CallArgs& args) {
     const std::uint32_t vt = word_at(m_, object);
     const std::uint32_t a0 = args.empty() ? 0 : args[0];
     const std::uint32_t a1 = args.size() < 2 ? 0 : args[1];
@@ -1195,7 +1195,7 @@ bool EquipSelect::dispatch(std::uint32_t object, std::uint32_t slot, const std::
 }
 
 // The window base reports a child's virtual call by service name; these are the names of slots 0, 1, 2, 3, 5 and 6.
-bool EquipSelect::dispatch_named(const char* name, std::uint32_t object, const std::vector<std::uint32_t>& args) {
+bool EquipSelect::dispatch_named(const char* name, std::uint32_t object, const CallArgs& args) {
     std::uint32_t slot = 0xff;
     if (std::strcmp(name, kVirtualDelete) == 0) {
         slot = 0;

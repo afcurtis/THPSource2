@@ -49,9 +49,9 @@ void PlayerSpooler::destroy() {
     set_global_word(m_, kGlobalManager, 0);
 }
 
-void PlayerSpooler::virtual_call(std::uint32_t object, std::uint32_t slot, std::vector<std::uint32_t> args) {
+void PlayerSpooler::virtual_call(std::uint32_t object, std::uint32_t slot, CallArgs args) {
     const std::uint32_t target = word_at(m_, word_at(m_, object) + 4 * slot);
-    args.insert(args.begin(), object);
+    args.insert_front(object);
     service(target, std::move(args));
 }
 

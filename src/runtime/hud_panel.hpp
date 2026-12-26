@@ -336,9 +336,9 @@ private:
     [[nodiscard]] bool net_remote_player(std::uint32_t skater) const {
         return guest::read_scalar<std::uint8_t>(m_, kNetActive) != 0 && guest::read_scalar<std::int32_t>(m_, skater + 0x2cc4) == guest::read_scalar<std::int32_t>(m_, kNetLocalPlayer);
     }
-    void vcall(const char* name, std::uint32_t object, std::vector<std::uint32_t> args = {}, std::string text = {}) {
-        std::vector<std::uint32_t> all{object};
-        all.insert(all.end(), args.begin(), args.end());
+    void vcall(const char* name, std::uint32_t object, CallArgs args = {}, std::string text = {}) {
+        CallArgs all{object};
+        all.append(args);
         s_.note(name, std::move(all), std::move(text));
     }
     void draw_text(std::uint32_t font, std::uint32_t x, std::uint32_t y, const std::string& text) { vcall(kSvcFontDraw, font, {x, y}, text); }

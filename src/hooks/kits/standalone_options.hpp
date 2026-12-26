@@ -2,6 +2,7 @@
 // memory at the places the game itself would set it. Nothing is set and nothing changes when the variables are absent, which is how every scenario and gate runs.
 #pragma once
 
+#include "../../runtime/call_args.hpp"
 #include "../../runtime/host_options.hpp"
 #include "../../runtime/thps4_goals.hpp"
 
@@ -124,9 +125,9 @@ void options_each_poll();       // every input poll: the values a save file or a
 // After the launch only the calls a Goals Speed Run or a Competition Session follows are shown (options_watch_call).
 bool options_watch_calls();
 bool options_watch_call(std::uint32_t address);
-bool options_before_call(std::uint32_t address, std::vector<std::uint32_t>& args, const char* caller, std::uint32_t (*live)(std::uint32_t), std::uint32_t& result);
+bool options_before_call(std::uint32_t address, runtime::CallArgs& args, const char* caller, std::uint32_t (*live)(std::uint32_t), std::uint32_t& result);
 void options_before_bindings();   // the poll's bindings are about to read the keys: the rules screen's PLAY is pressed here
-void options_after_call(std::uint32_t address, const std::vector<std::uint32_t>& args, std::uint32_t (*live)(std::uint32_t));
+void options_after_call(std::uint32_t address, const runtime::CallArgs& args, std::uint32_t (*live)(std::uint32_t));
 // The player's skater (0..19, the select screen's row; -1 keeps the slot's) and look (0..3; a look the row has no model for, or one still locked, is left alone),
 // as the select screen would set them: the quick start and a scenario's `skater` / `look` lines call it at the level select. Returns the look the slot holds after it.
 int options_choose_skater(int skater, int look);

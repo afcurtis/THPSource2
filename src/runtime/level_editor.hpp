@@ -127,7 +127,7 @@ constexpr std::uint32_t kMsgMemCopy = 0x00534bd8;
 
 class LevelEditor final {
 public:
-    using Dispatch = std::function<std::uint32_t(std::uint32_t address, const std::vector<std::uint32_t>& args)>;
+    using Dispatch = std::function<std::uint32_t(std::uint32_t address, const CallArgs& args)>;
 
     LevelEditor(RetailMemory& memory, RetailServices& services) : m_(memory), s_(services) {}
 
@@ -249,22 +249,22 @@ private:
     void copy_font(std::uint32_t destination, std::uint32_t source);
     std::uint32_t menu_wrapper(const std::vector<std::uint32_t>& texts, std::uint32_t ids, std::uint32_t flag);
     // a service that writes a dword through its out pointer (when it is not null) and, when `answers`, returns a value: the script holds the dword first, then the answer
-    std::uint32_t engine_out(std::uint32_t address, std::vector<std::uint32_t> args, std::uint32_t out, bool answers, std::string text = {});
+    std::uint32_t engine_out(std::uint32_t address, CallArgs args, std::uint32_t out, bool answers, std::string text = {});
     // a service that writes `size` bytes through a pointer and then answers a value
-    std::uint32_t engine_fill_value(std::uint32_t address, std::vector<std::uint32_t> args, std::string text, std::uint32_t destination, std::uint32_t size);
+    std::uint32_t engine_fill_value(std::uint32_t address, CallArgs args, std::string text, std::uint32_t destination, std::uint32_t size);
     [[nodiscard]] std::uint32_t alloc(std::uint32_t size, std::uint32_t heap = 0, std::uint32_t one = 1, std::uint32_t last = 0);
     void free_block(std::uint32_t block);
     void log(std::uint32_t format);
-    void engine(std::uint32_t address, std::vector<std::uint32_t> args = {}, std::string text = {});
-    [[nodiscard]] std::uint32_t engine_value(std::uint32_t address, std::vector<std::uint32_t> args = {}, std::string text = {});
-    [[nodiscard]] std::uint32_t virtual_call(std::uint32_t object, std::uint32_t slot, std::vector<std::uint32_t> args = {}, std::string text = {});
+    void engine(std::uint32_t address, CallArgs args = {}, std::string text = {});
+    [[nodiscard]] std::uint32_t engine_value(std::uint32_t address, CallArgs args = {}, std::string text = {});
+    [[nodiscard]] std::uint32_t virtual_call(std::uint32_t object, std::uint32_t slot, CallArgs args = {}, std::string text = {});
     [[nodiscard]] std::uint32_t operator_new(std::uint32_t size);
     void sprintf_to(std::uint32_t destination, std::uint32_t format, std::uint32_t argument);
     void load_resource(std::uint32_t buffer, std::uint32_t size);
     void sprintf_list(std::uint32_t destination, std::uint32_t format, const std::vector<std::uint32_t>& arguments);
     void copy_string(std::uint32_t destination, std::uint32_t source);
     [[nodiscard]] std::string bytes_text(std::uint32_t at, std::uint32_t size);
-    void engine_fill(std::uint32_t address, std::vector<std::uint32_t> args, std::string text, std::uint32_t destination, std::uint32_t size);
+    void engine_fill(std::uint32_t address, CallArgs args, std::string text, std::uint32_t destination, std::uint32_t size);
     void mem_copy(std::uint32_t destination, std::uint32_t source, std::uint32_t size);
 
     RetailMemory& m_;

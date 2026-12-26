@@ -271,7 +271,7 @@ void Career::reset_save_image(const ResetSource& reset_source) {
     // Retail keeps the two blocks in Mem_New(size, 0, 1, 0) blocks at the top of the heap (Mem_CopyBytes in and out) and frees each after its copy back. A replay's
     // fixture has no such calls; live (milestone 9's cold boot) they are made, because each one moves the heap's allocation counter 0x0056a994.
     constexpr std::uint32_t kMemNew = 0x0046f490, kMemDelete = 0x0046f4d0;
-    auto heap_call = [&](std::uint32_t address, std::vector<std::uint32_t> args) {
+    auto heap_call = [&](std::uint32_t address, CallArgs args) {
         char name[24];
         std::snprintf(name, sizeof name, "engine_%08x", address);
         s_.note(name, std::move(args));
@@ -333,7 +333,7 @@ void Career::reset_save_image(const ResetSource& reset_source) {
     // boot, where the file is not loaded yet), the manager is made as retail makes it, the computation below reads the file it loaded, and the manager goes after
     // the bindings.
     constexpr std::uint32_t kOpNew = 0x00466b70, kInitializeManager = 0x004bb4f0, kDeleteManager = 0x004bb770, kTricksImage = 0x0056a894;
-    auto engine = [&](std::uint32_t address, std::vector<std::uint32_t> args) {
+    auto engine = [&](std::uint32_t address, CallArgs args) {
         char name[24];
         std::snprintf(name, sizeof name, "engine_%08x", address);
         s_.note(name, std::move(args));

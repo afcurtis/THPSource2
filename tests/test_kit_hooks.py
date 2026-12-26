@@ -181,7 +181,7 @@ def test_virtual_slot_services_are_routed_through_the_object_vtable():
     services = services[:services.index("};")]
     slot_named = set(re.findall(r'\{"(\w+_v\d+)", 0x', services))
     resolver = (root / "src/hooks/kits/kit_dll.cpp").read_text()
-    table = resolver[resolver.index("kVirtualServices[] = {"):]
+    table = resolver[resolver.index("kVirtualServices = {"):]
     routed = set(re.findall(r'\{"(\w+)", \d+\}', table[:table.index("};")]))
     assert "dialog_v1" in routed and "dialog_v2" in routed
     assert slot_named <= routed, sorted(slot_named - routed)

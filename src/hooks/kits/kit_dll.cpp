@@ -29,11 +29,14 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <set>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -336,12 +339,12 @@ const NativeEntry* find_native(std::uint32_t address) {
     return index.find(address);
 }
 
-bool parse_address(const std::string& name, std::uint32_t& address) {
+bool parse_address(std::string_view name, std::uint32_t& address) {
     for (const char* prefix : {"engine_", "vcall_"}) {
         const std::size_t length = std::strlen(prefix);
         if (name.compare(0, length, prefix) == 0 && name.size() == length + 8) {
-            address = static_cast<std::uint32_t>(std::strtoul(name.c_str() + length, nullptr, 16));
-            return true;
+            address = 0;
+            return std::from_chars(name.data() + length, name.data() + name.size(), address, 16).ec == std::errc();
         }
     }
     return false;
@@ -362,23 +365,23 @@ std::string hex_address(std::uint32_t address) {
 // What a call is, for the message of a fault ("service 'name'", "call from a seam"): the text is made only when a fault is thrown, not on every call
 struct CallWhat {
     const char* text = "";
-    const std::string* service = nullptr;   // a named service: "service '<name>'"
+    std::string_view service;               // a named service: "service '<name>'"
     std::uint32_t address = 0;              // a call by address (StandaloneHost::call_address): the name it stands for
     bool virtual_call = false;
     [[nodiscard]] std::string str() const {
         if (address != 0) {
             return std::string(virtual_call ? "service 'vcall_" : "service 'engine_") + hex_address(address) + "'";
         }
-        return service != nullptr ? "service '" + *service + "'" : std::string(text);
+        return !service.empty() ? "service '" + std::string(service) + "'" : std::string(text);
     }
 };
 
-CallWhat service_what(const std::string& name) { return {"", &name}; }
+CallWhat service_what(std::string_view name) { return {"", name}; }
 
-std::uint32_t resolve_and_call(std::uint32_t address, std::vector<std::uint32_t> args, const std::string& text, const CallWhat& what, bool virtual_call = false);
+std::uint32_t resolve_and_call(std::uint32_t address, const runtime::CallArgs& given, const std::string& text, const CallWhat& what, bool virtual_call = false);
 
 // Call the native or the seam at `address` with the arguments a Kit reported (a thiscall's object first).
-std::uint32_t resolve_and_call_raw(std::uint32_t address, std::vector<std::uint32_t> args, const std::string& text, const CallWhat& what,
+std::uint32_t resolve_and_call_raw(std::uint32_t address, runtime::CallArgs args, const std::string& text, const CallWhat& what,
                                    bool virtual_call) {
     // 9: OT_RESOLVER_WATCH=<hex address>,... logs every call to those addresses with its arguments and the native that made it (a measurement mode)
     static const std::vector<std::uint32_t> watched = [] {
@@ -420,17 +423,17 @@ std::uint32_t resolve_and_call_raw(std::uint32_t address, std::vector<std::uint3
         // called with two; 9: PsxStub_ReturnArg takes one and is called with five): a cdecl callee reads the arguments it has and
         // ignores the rest of what the caller pushed, and the caller pops it
         if (native->convention == Convention::Cdecl && args.size() > native->stack_args) {
-            args.resize(native->stack_args);
+            args.truncate(native->stack_args);
         }
         // a virtual call hands the object over in ECX whatever the target is: a target that is not a thiscall (a method that
         // ignores `this` and returns a constant has no way to show it) takes its stack arguments only
         if (virtual_call && native->convention != Convention::Thiscall && !args.empty()) {
-            args.erase(args.begin());
+            args.erase_front();
         }
         // 9: a method whose native ignores `this` has a stdcall row (both pop their stack arguments; Skater_GetResourceSlot), and a Kit that calls it as the
         // method it is reports the object first: one argument more than the row's, the first of them the object, which ECX would have carried
         if (native->convention == Convention::Stdcall && args.size() == static_cast<std::size_t>(native->stack_args) + 1) {
-            args.erase(args.begin());
+            args.erase_front();
         }
         const bool self = native->convention == Convention::Thiscall;
         const std::size_t reported = static_cast<std::size_t>(native->stack_args) + (self ? 1u : 0u);
@@ -463,7 +466,7 @@ std::uint32_t resolve_and_call_raw(std::uint32_t address, std::vector<std::uint3
     // 9: a jump thunk (standalone_thunks_generated.hpp) is its target, called with the same arguments
     const Thunk* thunk = std::lower_bound(std::begin(kThunks), std::end(kThunks), address, [](const Thunk& entry, std::uint32_t value) { return entry.address < value; });
     if (thunk != std::end(kThunks) && thunk->address == address) {
-        return resolve_and_call(thunk->target, std::move(args), text, what, virtual_call);
+        return resolve_and_call(thunk->target, args, text, what, virtual_call);
     }
     throw runtime::ServiceFault(what.str() + ": 0x" + hex_address(address) + " is neither a native nor a seam with an implementation");
 }
@@ -471,12 +474,12 @@ std::uint32_t resolve_and_call_raw(std::uint32_t address, std::vector<std::uint3
 std::uint32_t scenario_live_address(std::uint32_t address) { return g_memory.live_address(address); }
 
 // 10f: a Warehouse scenario (standalone_scenario.cpp) sees every call before and after it: the retail capture's seams, in the order a recorded run reaches them
-std::uint32_t resolve_and_call(std::uint32_t address, std::vector<std::uint32_t> args, const std::string& text, const CallWhat& what, bool virtual_call) {
+std::uint32_t resolve_and_call(std::uint32_t address, const runtime::CallArgs& given, const std::string& text, const CallWhat& what, bool virtual_call) {
     const MusicLevelScope music_level(address);   // the custom soundtrack replaces songs only while a level runs (standalone_music.cpp)
     if (!scenario_active()) {
         if (is_options_reset(address)) {
             const bool classic = is_career_loaded(address) && classic_career_loads();
-            const std::uint32_t result = resolve_and_call_raw(address, std::move(args), text, what, virtual_call);
+            const std::uint32_t result = resolve_and_call_raw(address, given, text, what, virtual_call);
             if (classic) {
                 classic_career_join();
             }
@@ -484,8 +487,9 @@ std::uint32_t resolve_and_call(std::uint32_t address, std::vector<std::uint32_t>
             return result;
         }
         if (!options_watch_call(address)) {
-            return resolve_and_call_raw(address, std::move(args), text, what, virtual_call);
+            return resolve_and_call_raw(address, given, text, what, virtual_call);
         }
+        runtime::CallArgs args = given;
         // the player's quick start (standalone_options.cpp) sees the calls the same way until its level is launched (after it, a speed run's or a competition's)
         std::uint32_t quick_answer = 0;
         if (options_before_call(address, args, t_native, scenario_live_address, quick_answer)) {
@@ -495,6 +499,7 @@ std::uint32_t resolve_and_call(std::uint32_t address, std::vector<std::uint32_t>
         options_after_call(address, args, scenario_live_address);
         return quick_result;
     }
+    runtime::CallArgs args = given;
     std::uint32_t answered = 0;
     if (scenario_before_call(address, args, t_native, scenario_live_address, answered)) {
         return answered;
@@ -513,7 +518,7 @@ bool lenient() {
 
 class StandaloneHost final : public runtime::ServiceHost {
 public:
-    bool call_address(std::uint32_t address, std::vector<std::uint32_t>& args, const std::string& text, bool virtual_call, std::uint32_t& result) override {
+    bool call_address(std::uint32_t address, runtime::CallArgs& args, const std::string& text, bool virtual_call, std::uint32_t& result) override {
         static const bool by_name = std::getenv("OT_RESOLVER_TRACE") != nullptr || std::getenv("OT_RESOLVER_LENIENT") != nullptr;   // `call` traces and forgives by name
         if (by_name) {
             return false;
@@ -521,14 +526,21 @@ public:
         CallWhat what;
         what.address = address;
         what.virtual_call = virtual_call;
-        result = resolve_and_call(address, std::move(args), text, what, virtual_call);
+        result = resolve_and_call(address, args, text, what, virtual_call);
         return true;
     }
-    std::uint32_t call(const std::string& name, const std::vector<std::uint32_t>& args, const std::string& text) override {
+    std::uint32_t call(const std::string& name, const std::vector<std::uint32_t>& args, const std::string& text) override { return named_call(name, args, text); }
+    bool call_service(std::string_view name, const runtime::CallArgs& args, const std::string& text, std::uint32_t& result) override {
+        result = named_call(name, args, text);
+        return true;
+    }
+
+private:
+    std::uint32_t named_call(std::string_view name, const runtime::CallArgs& args, const std::string& text) {
         // OT_RESOLVER_TRACE=1: each service name the first time it is asked for, with the native it was asked from (a measurement mode)
         static const bool trace = std::getenv("OT_RESOLVER_TRACE") != nullptr;
-        if (trace && traced_.insert(name).second) {
-            log_line("resolve: " + name + (t_native != nullptr ? std::string(" (in ") + t_native + ")" : std::string()));
+        if (trace && traced_.insert(std::string(name)).second) {
+            log_line("resolve: " + std::string(name) + (t_native != nullptr ? std::string(" (in ") + t_native + ")" : std::string()));
         }
         try {
             return resolve(name, args, text);
@@ -551,9 +563,25 @@ public:
         }
     }
 
-private:
-    std::uint32_t resolve(const std::string& name, const std::vector<std::uint32_t>& given, const std::string& text) {
-        std::vector<std::uint32_t> args = given;
+    // The functions the service names stand for, by hash (the HUD asks for its own on every frame): the live calls first, then the probes' stubs
+    struct Service {
+        std::uint32_t address;
+        std::size_t lead;            // the arguments the call has in front of the reported ones, each `lead_value`
+        std::uint32_t lead_value;
+    };
+    static std::unordered_map<std::string_view, Service> named_services() {
+        std::unordered_map<std::string_view, Service> named;
+        for (std::size_t k = 0; k < kLiveCallCount; ++k) {
+            named.try_emplace(kLiveCalls[k].service, Service{kLiveCalls[k].address, kLiveCalls[k].lead, kLiveCalls[k].lead_value});
+        }
+        for (std::size_t k = 0; k < kServiceCount; ++k) {
+            named.try_emplace(kServices[k].name, Service{kServices[k].address, 0, 0});
+        }
+        return named;
+    }
+
+    std::uint32_t resolve(std::string_view name, const runtime::CallArgs& given, const std::string& text) {
+        runtime::CallArgs args = given;
         // 10g s17: the HUD names the string of a font call by its text and not by a pointer (the retail trace recorded the font, x and y only: "the string pointer is often a stack
         // buffer"): the font's Draw (this, x, y, string, 0) and Font_TextExtent (this, string) get the text in the scratch window, as the Kits that keep it in memory pass it
         constexpr std::uint32_t kHostText = 0x7ff0f800;      // (0x7ff0f000..0x7ff0f1d0 is Camera_ApplyEffects' frame)
@@ -571,26 +599,26 @@ private:
         // the Bink imports and the Win32 calls of the natives (standalone_movie.cpp, every name `win32_...`): host code, so an argument into the Kits' scratch window is
         // where that memory really is, as for a seam
         if (name.compare(0, 6, "win32_") == 0) {
-            std::vector<std::uint32_t> host_args = args;
+            runtime::CallArgs host_args = args;
             for (std::uint32_t& argument : host_args) {
                 argument = g_memory.live_address(argument);
             }
-            if (call_movie_service(name, host_args, answer)) {
+            if (call_movie_service(std::string(name), host_args, answer)) {
                 return answer;
             }
         }
-        if (call_surface_service(g_memory, name, args, answer)) {  // the DirectDraw surfaces of the texture layer (standalone_surfaces.cpp)
+        if (name.starts_with("ddraw_") && call_surface_service(g_memory, std::string(name), args, answer)) {  // the DirectDraw surfaces of the texture layer (standalone_surfaces.cpp)
             return answer;
         }
         if (parse_address(name, address)) {
-            return resolve_and_call(address, std::move(args), text, service_what(name), name.compare(0, 6, "vcall_") == 0);
+            return resolve_and_call(address, args, text, service_what(name), name.compare(0, 6, "vcall_") == 0);
         }
         // Services the window base and the font report by name that are virtual calls on their first argument: a font's Draw (slot 1: x, y, text,
         // argument; Font_Draw 0x0044a070) and a sprite's draw (slot 3: x, y, argument; the window's sprites and each glyph of Font_Draw). The probe names
         // them after stub sites (font_draw is an empty function), so their kServices address is not the call.
         // 9: the window base's element methods, which the Kits report by name (frontend_window.hpp: the method offsets 0, 4, 8, 0x14, 0x18, 0x1c), are the same
         // slots of the object's vtable whatever its class (5.4a, "Measured", item 5). 9a: a font's glyph sprite is deleted through slot 0 (Font_FreeGlyphs)
-        static const std::pair<const char*, std::uint32_t> kVirtualServices[] = {
+        static const std::unordered_map<std::string_view, std::uint32_t> kVirtualServices = {
             {"font_draw", 1},      {"sprite_draw", 3},    {"blood_draw", 3},     {"font_sprite_draw", 3}, {"font_sprite_delete", 0}, {"virtual_delete", 0},
             {"element_update", 1},
             {"element_draw", 2},   {"element_snap_x", 5}, {"element_snap_y", 6},   {"element_hook", 7},
@@ -604,27 +632,22 @@ private:
             // up asked for a sound bank ("ATTEMPT TO OPEN VAB"), so a "spend the points?" box nobody could see swallowed the page's input
             {"dialog_v1", 1},      {"dialog_v2", 2},
         };
-        for (const auto& [service, slot] : kVirtualServices) {
-            if (name == service && !args.empty()) {
-                const std::uint32_t target = runtime::guest::read_scalar<std::uint32_t>(g_memory, runtime::guest::read_scalar<std::uint32_t>(g_memory, args[0]) + 4 * slot);
-                static const bool trace = std::getenv("OT_RESOLVER_TRACE") != nullptr;
-                if (trace && traced_.insert(name + "@" + hex_address(target)).second) {
-                    log_line("resolve: " + name + " -> 0x" + hex_address(target) + " (vtable 0x" + hex_address(runtime::guest::read_scalar<std::uint32_t>(g_memory, args[0])) + ")");
-                }
-                return resolve_and_call(target, std::move(args), text, service_what(name), true);
+        if (const auto slot = kVirtualServices.find(name); slot != kVirtualServices.end() && !args.empty()) {
+            const std::uint32_t vtable = runtime::guest::read_scalar<std::uint32_t>(g_memory, args[0]);
+            const std::uint32_t target = runtime::guest::read_scalar<std::uint32_t>(g_memory, vtable + 4 * slot->second);
+            static const bool trace = std::getenv("OT_RESOLVER_TRACE") != nullptr;
+            if (trace && traced_.insert(std::string(name) + "@" + hex_address(target)).second) {
+                log_line("resolve: " + std::string(name) + " -> 0x" + hex_address(target) + " (vtable 0x" + hex_address(vtable) + ")");
             }
+            return resolve_and_call(target, args, text, service_what(name), true);
         }
-        if (const LiveCall* named = find_call(name)) {
-            address = named->address;
-            args.insert(args.begin(), named->lead, named->lead_value);
-        } else {
-            const ServiceAddress* service = std::find_if(kServices, kServices + kServiceCount, [&](const ServiceAddress& item) { return name == item.name; });
-            if (service == kServices + kServiceCount) {
-                throw runtime::ServiceFault("service '" + name + "' has no address (not in services.live_calls, no probe stub names it)");
-            }
-            address = service->address;
+        static const std::unordered_map<std::string_view, Service> kNamed = named_services();
+        const auto service = kNamed.find(name);
+        if (service == kNamed.end()) {
+            throw runtime::ServiceFault("service '" + std::string(name) + "' has no address (not in services.live_calls, no probe stub names it)");
         }
-        return resolve_and_call(address, std::move(args), text, service_what(name));
+        args.insert_front(service->second.lead, service->second.lead_value);
+        return resolve_and_call(service->second.address, args, text, service_what(name));
     }
 
     std::set<std::string> seen_;
@@ -639,7 +662,7 @@ StandaloneHost g_standalone_host;
 #ifdef OPENTONY_STANDALONE
 RetailMemory& kit_memory() { return g_memory; }
 
-std::uint32_t call_native_or_seam(std::uint32_t address, const std::vector<std::uint32_t>& args) {
+std::uint32_t call_native_or_seam(std::uint32_t address, const runtime::CallArgs& args) {
     return resolve_and_call(address, args, {}, CallWhat{"call from a seam"});
 }
 
@@ -765,7 +788,7 @@ extern "C" __declspec(dllexport) const OtKitEntry* __cdecl ot_kit_attach_standal
 extern "C" __declspec(dllexport) std::uint32_t __cdecl ot_standalone_call(std::uint32_t address, const std::uint32_t* args, std::uint32_t count) {
     using namespace opentony::kitdll;
     try {
-        return resolve_and_call(address, std::vector<std::uint32_t>(args, args + count), {}, CallWhat{"call from the program"});
+        return resolve_and_call(address, opentony::runtime::CallArgs(args, count), {}, CallWhat{"call from the program"});
     } catch (const std::exception& error) {
         fatal(("0x" + hex_address(address)).c_str(), error.what());
     }

@@ -32,7 +32,7 @@
 namespace opentony::kitdll {
 namespace {
 
-using Args = std::vector<std::uint32_t>;
+using Args = runtime::CallArgs;
 
 constexpr std::uint32_t kSimTick = 0x0056e31c;  // SimulationPublicTick: advanced by Timer_UpdateFrameClock from the clock below
 constexpr std::uint32_t kGameTick = 0x0056e320;       // SimulationTime: stops while paused
@@ -659,7 +659,7 @@ bool seam_implemented(std::uint32_t address) {
     return std::any_of(std::begin(kSeams), std::end(kSeams), [address](const Seam& seam) { return seam.address == address; });
 }
 
-bool call_seam(std::uint32_t address, const std::vector<std::uint32_t>& args, const std::string& text, std::uint32_t& result) {
+bool call_seam(std::uint32_t address, const runtime::CallArgs& args, const std::string& text, std::uint32_t& result) {
     if (call_movie_seam(address, args, text, result) || call_file_seam(address, args, text, result) || call_audio_seam(address, args, text, result) ||
         call_host_seam(address, args, text, result)) {
         return true;

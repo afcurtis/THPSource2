@@ -44,7 +44,7 @@
 namespace opentony::kitdll {
 namespace {
 
-using Args = std::vector<std::uint32_t>;
+using Args = runtime::CallArgs;
 
 template <typename T>
 volatile T& retail(std::uint32_t address) {
@@ -1263,7 +1263,7 @@ bool has_audio_seam(std::uint32_t address) {
     return false;
 }
 
-bool call_audio_seam(std::uint32_t address, const std::vector<std::uint32_t>& args, const std::string&, std::uint32_t& result) {
+bool call_audio_seam(std::uint32_t address, const runtime::CallArgs& args, const std::string&, std::uint32_t& result) {
     result = 0;
     switch (address) {
     case kAudioInit:

@@ -77,12 +77,12 @@ public:
 
 private:
     void check(bool condition, std::uint32_t message) { s_.check(condition, message); }
-    void engine(std::uint32_t address, std::vector<std::uint32_t> args = {});
-    std::uint32_t engine_value(std::uint32_t address, std::vector<std::uint32_t> args = {});
+    void engine(std::uint32_t address, CallArgs args = {});
+    std::uint32_t engine_value(std::uint32_t address, CallArgs args = {});
     // The per-frame calls of the roll: Game_FrameTick answers the new clock, the input poll the pad's three edge bytes the roll ends on (scripted writes in a replay)
     void frame_tick();
     void poll_input();
-    void vcall_record(const char* name, std::uint32_t object, std::uint32_t slot, std::vector<std::uint32_t> args = {});
+    void vcall_record(const char* name, std::uint32_t object, std::uint32_t slot, CallArgs args = {});
     std::uint32_t operator_new(std::uint32_t size) {
         s_.note(kOperatorNew, {size});
         return static_cast<std::uint32_t>(s_.value(kOperatorNew));

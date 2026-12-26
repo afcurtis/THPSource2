@@ -41,13 +41,13 @@ public:
 
 protected:
     void check(bool condition, std::uint32_t message) { s_.check(condition, message); }
-    void engine(std::uint32_t address, std::vector<std::uint32_t> args = {}, std::string text = {}) {
+    void engine(std::uint32_t address, CallArgs args = {}, std::string text = {}) {
         if (s_.call_address(address, args, text, false)) {
             return;
         }
         s_.note(engine_name(address), std::move(args), std::move(text));
     }
-    std::uint32_t engine_value(std::uint32_t address, std::vector<std::uint32_t> args = {}, std::string text = {}) {
+    std::uint32_t engine_value(std::uint32_t address, CallArgs args = {}, std::string text = {}) {
         if (s_.call_address(address, args, text, false)) {
             return s_.take_result();
         }
@@ -56,7 +56,7 @@ protected:
     }
     // a service whose effect on the caller's state the host reports as a value (a trick script that may change a field): the scripted answer, or `fallback` (the field as it was) when the host has none
     // (live, the answer is the field as the real call left it, not its EAX: not supported yet, Phase 5.1)
-    std::uint32_t engine_answer(std::uint32_t address, std::vector<std::uint32_t> args, std::uint32_t fallback) {
+    std::uint32_t engine_answer(std::uint32_t address, CallArgs args, std::uint32_t fallback) {
         if (s_.live()) {
             throw ServiceFault(engine_name(address) + ": engine_answer has no live form yet");
         }
@@ -64,9 +64,9 @@ protected:
         return static_cast<std::uint32_t>(s_.value(engine_name(address), static_cast<std::int32_t>(fallback)));
     }
     // a virtual call on an engine object: the slot of its class's vtable is the service (the object comes first; the text of a string argument is the call's text)
-    std::uint32_t virtual_call(std::uint32_t object, std::uint32_t slot, std::vector<std::uint32_t> args = {}, std::string text = {}) {
+    std::uint32_t virtual_call(std::uint32_t object, std::uint32_t slot, CallArgs args = {}, std::string text = {}) {
         const std::uint32_t target = guest::read_scalar<std::uint32_t>(m_, guest::read_scalar<std::uint32_t>(m_, object) + 4 * slot);
-        args.insert(args.begin(), object);
+        args.insert_front(object);
         if (s_.live()) {
             // any class's method can sit in the slot, so the live host calls the address the vtable holds (a thiscall with the object in ECX) instead of looking up a service
             if (s_.call_address(target, args, text, true)) {

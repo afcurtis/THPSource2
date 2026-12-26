@@ -36,7 +36,7 @@ void MainMenu::poll_input() {
 }
 
 // Virtual calls on the windows of this screen: the real class runs natively, anything else is reported.
-void MainMenu::vcall_window(const char* name, std::uint32_t object, std::uint32_t slot, std::vector<std::uint32_t> args) {
+void MainMenu::vcall_window(const char* name, std::uint32_t object, std::uint32_t slot, CallArgs args) {
     const std::uint32_t vt = word_at(m_, object);
     const std::uint32_t a0 = args.empty() ? 0 : args[0];
     if (vt == kMainVtCard) {
@@ -62,12 +62,12 @@ void MainMenu::vcall_window(const char* name, std::uint32_t object, std::uint32_
             return;
         }
     }
-    std::vector<std::uint32_t> all{object};
-    all.insert(all.end(), args.begin(), args.end());
+    CallArgs all{object};
+    all.append(args);
     s_.note(name, std::move(all));
 }
 
-bool MainMenu::dispatch_named(const char* name, std::uint32_t object, const std::vector<std::uint32_t>& args) {
+bool MainMenu::dispatch_named(const char* name, std::uint32_t object, const CallArgs& args) {
     const std::uint32_t vt = word_at(m_, object);
     const std::string service = name;
     const std::uint32_t a0 = args.empty() ? 0 : args[0];

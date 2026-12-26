@@ -65,10 +65,16 @@ public:
 
 protected:
     void check(bool condition, std::uint32_t message) { s_.check(condition, message); }
-    void engine(std::uint32_t address, std::vector<std::uint32_t> args = {}, std::string text = {}) {
+    void engine(std::uint32_t address, CallArgs args = {}, std::string text = {}) {
+        if (s_.call_address(address, args, text, false)) {
+            return;
+        }
         s_.note(engine_name(address), std::move(args), std::move(text));
     }
-    std::uint32_t engine_value(std::uint32_t address, std::vector<std::uint32_t> args = {}, std::string text = {}) {
+    std::uint32_t engine_value(std::uint32_t address, CallArgs args = {}, std::string text = {}) {
+        if (s_.call_address(address, args, text, false)) {
+            return s_.take_result();
+        }
         engine(address, std::move(args), std::move(text));
         return static_cast<std::uint32_t>(s_.value(engine_name(address)));
     }
@@ -91,7 +97,7 @@ protected:
     }
     // A retail function that takes a string: the probe's stub reports the text as the call's text and no argument for it; live the function takes a pointer to the text
     // (the caller's own when it has one in memory already, else the text is written to a scratch line of pc_platform's window first).
-    void engine_named(std::uint32_t address, std::vector<std::uint32_t> args, const std::string& text, std::uint32_t pointer = 0) {
+    void engine_named(std::uint32_t address, CallArgs args, const std::string& text, std::uint32_t pointer = 0) {
         if (s_.live()) {
             if (pointer == 0) {
                 constexpr std::uint32_t kLines = 0x7ff0b000;
@@ -132,10 +138,10 @@ protected:
     std::uint32_t prompt(std::uint32_t file, std::uint32_t caption, std::uint32_t font, std::int32_t x, std::int32_t y);
     // The background sprite (s2bgd4.bmp): crt_new, the file, the sprite constructor.
     std::uint32_t background_sprite(std::uint32_t name = 0x00525464);
-    void vcall_list(const char* name, std::uint32_t object, std::uint32_t slot, std::vector<std::uint32_t> args = {}) {
+    void vcall_list(const char* name, std::uint32_t object, std::uint32_t slot, CallArgs args = {}) {
         menu_.vcall_list(name, object, slot, std::move(args));
     }
-    void vcall_item(const char* name, std::uint32_t object, std::uint32_t slot, std::vector<std::uint32_t> args = {}) {
+    void vcall_item(const char* name, std::uint32_t object, std::uint32_t slot, CallArgs args = {}) {
         menu_.vcall_item(name, object, slot, std::move(args));
     }
     // A virtual delete (flag 1) on an object this port or the toolkit owns, or a service for any other.

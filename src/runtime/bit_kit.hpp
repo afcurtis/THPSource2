@@ -288,8 +288,8 @@ private:
     }
     Word block_size(Word block) { return engine_value(0x0046f510, {block}); }
     void mem_delete(Word block) { s_.note("mem_delete", {block}); }
-    void thiscall(Word target, Word self, std::vector<Word> args = {}) {
-        args.insert(args.begin(), self);
+    void thiscall(Word target, Word self, CallArgs args = {}) {
+        args.insert_front(self);
         engine(target, std::move(args));
     }
     Word delete_with(Word self, Word flags, void (BitKit::*destruct)(Word)) {

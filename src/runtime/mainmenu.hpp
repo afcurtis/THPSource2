@@ -45,7 +45,7 @@ public:
 
     // A virtual call the window base makes on a child of this screen: the wheel (a child of the real class) runs its own methods, anything else is for the caller to report
     // (offered to WindowBase::set_dispatch; the per-frame hook is never offered).
-    bool dispatch_named(const char* name, std::uint32_t object, const std::vector<std::uint32_t>& args);
+    bool dispatch_named(const char* name, std::uint32_t object, const CallArgs& args);
 
     // ---- the title window ----
     std::uint32_t window_construct(std::uint32_t self);                             // 0x0046b0a0
@@ -87,13 +87,13 @@ private:
     // writes; the bytes the loops wait on)
     void frame_tick();
     void poll_input();
-    void engine(std::uint32_t address, std::vector<std::uint32_t> args = {}) { s_.note(engine_name(address), std::move(args)); }
-    std::uint32_t engine_value(std::uint32_t address, std::vector<std::uint32_t> args = {}) {
+    void engine(std::uint32_t address, CallArgs args = {}) { s_.note(engine_name(address), std::move(args)); }
+    std::uint32_t engine_value(std::uint32_t address, CallArgs args = {}) {
         engine(address, std::move(args));
         return static_cast<std::uint32_t>(s_.value(engine_name(address)));
     }
     void sfx(std::uint32_t sound) { s_.note(kSvcSfx, {sound, 0x2000, 0}); }
-    void vcall_window(const char* name, std::uint32_t object, std::uint32_t slot, std::vector<std::uint32_t> args = {});
+    void vcall_window(const char* name, std::uint32_t object, std::uint32_t slot, CallArgs args = {});
     std::uint32_t operator_new(std::uint32_t size) {
         s_.note(kOperatorNew, {size});
         return static_cast<std::uint32_t>(s_.value(kOperatorNew));

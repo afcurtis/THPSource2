@@ -162,8 +162,8 @@ public:
     void spool_verify(std::uint32_t self, std::uint32_t data);                                   // 0x004481c0
 
     // The virtual methods of the window-base classes and of this screen's own classes, run natively (see PlayerSelect::dispatch).
-    bool dispatch(std::uint32_t object, std::uint32_t slot, const std::vector<std::uint32_t>& args);
-    bool dispatch_named(const char* name, std::uint32_t object, const std::vector<std::uint32_t>& args);
+    bool dispatch(std::uint32_t object, std::uint32_t slot, const CallArgs& args);
+    bool dispatch_named(const char* name, std::uint32_t object, const CallArgs& args);
 
 private:
     // The line and file an assertion records are retail's globals (0x00568638, 0x0056881c): only a failure is reported, so the checks pass the message.

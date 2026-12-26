@@ -81,14 +81,14 @@ std::uint16_t pack_pixel(std::uint16_t blue, std::uint16_t green, std::uint16_t 
 
 }  // namespace
 
-std::uint32_t TextureKit::call(std::uint32_t address, std::vector<std::uint32_t> args) {
+std::uint32_t TextureKit::call(std::uint32_t address, CallArgs args) {
     char name[24];
     std::snprintf(name, sizeof name, "engine_%08x", address);
     s_.note(name, std::move(args));
     return static_cast<std::uint32_t>(s_.value(name));
 }
 
-std::uint32_t TextureKit::surface_call(const char* name, std::vector<std::uint32_t> args) {
+std::uint32_t TextureKit::surface_call(const char* name, CallArgs args) {
     s_.note(name, std::move(args));
     return static_cast<std::uint32_t>(s_.value(name));
 }

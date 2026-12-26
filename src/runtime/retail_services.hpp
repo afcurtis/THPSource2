@@ -1,12 +1,16 @@
 #pragma once
 
+#include "call_args.hpp"
+
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <deque>
 #include <map>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace opentony::runtime {
@@ -25,7 +29,9 @@ public:
     virtual std::uint32_t call(const std::string& name, const std::vector<std::uint32_t>& args, const std::string& text) = 0;
     // The same call by its address, without the name (`engine_<address>`, or `vcall_<address>` for a virtual call): thousands a frame, so no text is made and parsed for each.
     // False: this host wants the name (`args` is then untouched); true: the call is made, its result in `result`.
-    virtual bool call_address(std::uint32_t, std::vector<std::uint32_t>&, const std::string&, bool /*virtual_call*/, std::uint32_t& /*result*/) { return false; }
+    virtual bool call_address(std::uint32_t, CallArgs&, const std::string&, bool /*virtual_call*/, std::uint32_t& /*result*/) { return false; }
+    // `call` without a heap block for the name and the arguments. False: this host has only `call`.
+    virtual bool call_service(std::string_view, const CallArgs&, const std::string&, std::uint32_t& /*result*/) { return false; }
 
 protected:
     ~ServiceHost() = default;
@@ -33,16 +39,25 @@ protected:
 
 namespace detail {
 
-// the last live call and its result, per thread (a streaming thread may run a native too)
+// the last live call and its result, per thread (a streaming thread may run a native too). No constructor or destructor to run, so a thread's copy is reached without asking whether it is made yet.
 struct PendingServiceCall {
-    std::string name;               // empty for a call made by address: `named` makes it when somebody asks
+    char name[64] = {};             // empty for a call made by address: `named` makes it when somebody asks
+    std::uint32_t length = 0;
     std::uint32_t result = 0;
     bool valid = false;
     std::uint32_t address = 0;      // the call was made by address (0: by name)
     bool virtual_call = false;
-    [[nodiscard]] bool named(const std::string& asked) const {
+    void set_name(std::string_view text) {
+        if (text.size() > sizeof name) {
+            throw ServiceFault("service name too long: " + std::string(text));
+        }
+        std::memcpy(name, text.data(), text.size());
+        length = static_cast<std::uint32_t>(text.size());
+        address = 0;
+    }
+    [[nodiscard]] bool named(std::string_view asked) const {
         if (address == 0) {
-            return name == asked;
+            return std::string_view(name, length) == asked;
         }
         char text[24];
         std::snprintf(text, sizeof text, virtual_call ? "vcall_%08x" : "engine_%08x", address);
@@ -73,16 +88,22 @@ public:
         friend bool operator==(const Call&, const Call&) = default;
     };
 
-    void note(std::string name, std::vector<std::uint32_t> args = {}, std::string text = {}) {
+    void note(std::string_view name, const CallArgs& args = {}, std::string text = {}) {
         if (host_ != nullptr) {
-            const std::uint32_t result = host_->call(name, args, text);
-            pending_ = {std::move(name), result, true};
+            std::uint32_t result = 0;
+            if (!host_->call_service(name, args, text, result)) {
+                result = host_->call(std::string(name), args, text);
+            }
+            pending_.set_name(name);
+            pending_.result = result;
+            pending_.valid = true;
+            pending_.virtual_call = false;
             return;
         }
-        calls_.push_back({std::move(name), std::move(args), std::move(text)});
+        calls_.push_back({std::string(name), args, std::move(text)});
     }
     // Live: the call by its address when the host takes it so (`note` with the name otherwise); its result is `take_result`, or `value` under the call's name.
-    [[nodiscard]] bool call_address(std::uint32_t address, std::vector<std::uint32_t>& args, const std::string& text, bool virtual_call) {
+    [[nodiscard]] bool call_address(std::uint32_t address, CallArgs& args, const std::string& text, bool virtual_call) {
         std::uint32_t result = 0;
         if (host_ == nullptr || !host_->call_address(address, args, text, virtual_call, result)) {
             return false;
@@ -108,23 +129,22 @@ public:
 
     // Live: the result of the call just made is read next under another name (a caller written for the replay's service names reads its virtual calls
     // by their slot's name, the call itself is made as `vcall_<address>`).
-    void rename_pending(const std::string& name) {
+    void rename_pending(std::string_view name) {
         if (host_ != nullptr && pending_.valid) {
-            pending_.name = name;
-            pending_.address = 0;
+            pending_.set_name(name);
         }
     }
     // The next scripted value for `name`; `fallback` when the script has run out.
-    [[nodiscard]] std::int32_t value(const std::string& name, std::int32_t fallback = 0) {
+    [[nodiscard]] std::int32_t value(std::string_view name, std::int32_t fallback = 0) {
         if (host_ != nullptr) {
             if (!pending_.valid || !pending_.named(name)) {
                 // OT_SERVICE_AUDIT=1 (a measurement mode, like OT_RESOLVER_LENIENT): list every such read and answer 0, so one run finds all of a screen's
                 static const bool audit = std::getenv("OT_SERVICE_AUDIT") != nullptr;
                 if (audit) {
-                    std::fprintf(stderr, "audit: live service value '%s' has no call before it\n", name.c_str());
+                    std::fprintf(stderr, "audit: live service value '%.*s' has no call before it\n", static_cast<int>(name.size()), name.data());
                     return fallback;
                 }
-                throw ServiceFault("live service value '" + name + "' has no call before it (a replay-only scripted value)");
+                throw ServiceFault("live service value '" + std::string(name) + "' has no call before it (a replay-only scripted value)");
             }
             // a Win32 or Bink import (`win32_<name>`) has one return value, which the code may read more than once (the message loop of
             // PCMovie_PlayStartupMedia reads PeekMessage's three scripted values); every other service answers once per call
@@ -145,7 +165,7 @@ public:
 
     // A service that takes no arguments and returns a value (Video_Playing, Pack_NewFree): the
     // call is reported and the next scripted value returned.
-    [[nodiscard]] std::int32_t query(const std::string& name, std::int32_t fallback = 0) {
+    [[nodiscard]] std::int32_t query(std::string_view name, std::int32_t fallback = 0) {
         note(name);
         return value(name, fallback);
     }
@@ -158,9 +178,9 @@ public:
 
 private:
     std::vector<Call> calls_;
-    std::map<std::string, std::deque<std::int32_t>> values_;
+    std::map<std::string, std::deque<std::int32_t>, std::less<>> values_;
     ServiceHost* host_ = nullptr;
-    static inline thread_local detail::PendingServiceCall pending_;
+    static inline thread_local constinit detail::PendingServiceCall pending_;
 };
 
 }  // namespace opentony::runtime

@@ -175,7 +175,7 @@ private:
     }
     void store_pitch(std::uint32_t record);
     // a Win32 or Bink import: reported as win32_<name> and answered from the script
-    std::uint32_t win32(const std::string& name, std::vector<std::uint32_t> args) {
+    std::uint32_t win32(const std::string& name, CallArgs args) {
         s_.note("win32_" + name, std::move(args));
         return static_cast<std::uint32_t>(s_.value("win32_" + name));
     }

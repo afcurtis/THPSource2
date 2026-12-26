@@ -97,9 +97,9 @@ public:
 
 private:
     // a retail function by address, and its answer
-    std::uint32_t call(std::uint32_t address, std::vector<std::uint32_t> args = {});
+    std::uint32_t call(std::uint32_t address, CallArgs args = {});
     // a service of the surface layer: the HRESULT (or, for Release, the references left)
-    [[nodiscard]] std::uint32_t surface_call(const char* name, std::vector<std::uint32_t> args);
+    [[nodiscard]] std::uint32_t surface_call(const char* name, CallArgs args);
     // the check retail makes after each DirectDraw call: an error is reported and the program ends
     [[noreturn]] void fail(std::uint32_t result, std::uint32_t line, const char* file) const;
     void check(std::uint32_t result, std::uint32_t line) const {

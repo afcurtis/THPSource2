@@ -172,7 +172,7 @@ std::uint32_t SurfaceStore::surface_desc(std::uint32_t surface, std::uint32_t ou
     return kOk;
 }
 
-bool SurfaceStore::call(const std::string& name, const std::vector<std::uint32_t>& args, std::uint32_t& result) {
+bool SurfaceStore::call(const std::string& name, const CallArgs& args, std::uint32_t& result) {
     const auto arg = [&](std::size_t k) { return k < args.size() ? args[k] : 0u; };
     if (name == "ddraw_create_surface") {
         result = create_surface(arg(0), arg(1));

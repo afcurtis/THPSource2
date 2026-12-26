@@ -333,12 +333,12 @@ private:
         return s_.value("rnd");
     }
     bool strings_equal(Word a, Word b) const;
-    void thiscall(Word target, Word self, std::vector<Word> args = {}) {
-        args.insert(args.begin(), self);
+    void thiscall(Word target, Word self, CallArgs args = {}) {
+        args.insert_front(self);
         engine(target, std::move(args));
     }
-    Word thiscall_value(Word target, Word self, std::vector<Word> args = {}) {
-        args.insert(args.begin(), self);
+    Word thiscall_value(Word target, Word self, CallArgs args = {}) {
+        args.insert_front(self);
         return engine_value(target, std::move(args));
     }
 

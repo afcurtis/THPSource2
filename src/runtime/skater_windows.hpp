@@ -122,14 +122,20 @@ public:
     [[nodiscard]] bool points_changed(std::uint32_t self);                            // 0x004b7290
     [[nodiscard]] std::uint32_t points_text(std::uint32_t self);                      // 0x004b7320
 
-    bool dispatch(std::uint32_t object, std::uint32_t slot, const std::vector<std::uint32_t>& args);
+    bool dispatch(std::uint32_t object, std::uint32_t slot, const CallArgs& args);
 
 private:
     void check(bool condition, std::uint32_t message) { s_.check(condition, message); }
-    void engine(std::uint32_t address, std::vector<std::uint32_t> args = {}, std::string text = {}) {
+    void engine(std::uint32_t address, CallArgs args = {}, std::string text = {}) {
+        if (s_.call_address(address, args, text, false)) {
+            return;
+        }
         s_.note(engine_name(address), std::move(args), std::move(text));
     }
-    std::uint32_t engine_value(std::uint32_t address, std::vector<std::uint32_t> args = {}, std::string text = {}) {
+    std::uint32_t engine_value(std::uint32_t address, CallArgs args = {}, std::string text = {}) {
+        if (s_.call_address(address, args, text, false)) {
+            return s_.take_result();
+        }
         engine(address, std::move(args), std::move(text));
         return static_cast<std::uint32_t>(s_.value(engine_name(address)));
     }
@@ -149,10 +155,10 @@ private:
     // 0x004c9f50: are two names equal ignoring case, at most `limit` characters (both null: equal)
     [[nodiscard]] bool names_equal(std::uint32_t a, std::uint32_t b, std::uint32_t limit) const;
     // A virtual call on a list the page owns (a MenuList or ScrollList: native, anything else a service) and on an item.
-    void vcall_list(const char* name, std::uint32_t object, std::uint32_t slot, std::vector<std::uint32_t> args = {}) {
+    void vcall_list(const char* name, std::uint32_t object, std::uint32_t slot, CallArgs args = {}) {
         menu_.vcall_list(name, object, slot, std::move(args));
     }
-    void vcall_item(const char* name, std::uint32_t object, std::uint32_t slot, std::vector<std::uint32_t> args = {}) {
+    void vcall_item(const char* name, std::uint32_t object, std::uint32_t slot, CallArgs args = {}) {
         menu_.vcall_item(name, object, slot, std::move(args));
     }
     void set_column(std::uint32_t row, const std::string& text, std::uint32_t offset, std::uint32_t props) { set_column_at(row, text, 1, offset, props); }

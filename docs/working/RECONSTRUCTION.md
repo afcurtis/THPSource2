@@ -27,7 +27,7 @@ before deciding. `tony standalone warehouse warehouse-idle --dump N` is a fresh 
 5. Other tools: `OT_DELIVERY_LOG` / `OPENTONY_DELIVERY_LOG` (each clock delivery's site), `OT_FILES_LOG`, `OT_RESOLVER_TRACE`, `OT_WATCH_DUMP`,
    `port/career_data.sh` / `port/career_vertices.sh` / `port/career_arena.sh` (career dumps). "Does retail do this too" past the recordings: the retail *session* with the
    standalone's keys and `OPENTONY_SESSION_WATCH` (`retail/watch.sh`), not a gdb launch.
-   In the standalone `PcKit::engine` / `engine_value` / `virtual_call` go by address (`ServiceHost::call_address`): no `engine_<address>` name is made. `OT_RESOLVER_TRACE` and
+   A call's arguments are a `CallArgs` (`src/runtime/call_args.hpp`: in place, no heap block; it converts to and from the vector a replay records), never a `std::vector`. In the standalone `PcKit::engine` / `engine_value` / `virtual_call`, and the screens' and menus' own, go by address (`ServiceHost::call_address`): no `engine_<address>` name is made. `OT_RESOLVER_TRACE` and
    `OT_RESOLVER_LENIENT` turn the calls by name back on. In code run per face or per object use `RetailMemory::read` / `copy`, not `bytes` (a heap block each). A function that runs per face, vertex or packet is a template over its memory (`src/runtime/direct_memory.hpp`: `with_memory`, `M m`, `NAME_in`): on the players' builds the arena's base is then in a register and an access is one load, which took a fifth off New York's game update (2026-12-26); fixtures, the guard and the 32-bit window run the same template over `RetailMemory&`.
 6. DLLs after a source change: `tony hooks build`. `port/next.sh [SESSION]
    [SECONDS]` = rows + `hooks generate` + DLL build + a standalone spin (~12 min), printing the next FATAL.

@@ -151,8 +151,8 @@ public:
 
     // The virtual methods of the window-base classes, run natively: offered to the menu toolkit (set_extra_dispatch) and to the window base (set_dispatch, by service
     // name) so that a child of a real class is not reported as a service. The per-frame hook (slot 7) is never dispatched.
-    bool dispatch(std::uint32_t object, std::uint32_t slot, const std::vector<std::uint32_t>& args);
-    bool dispatch_named(const char* name, std::uint32_t object, const std::vector<std::uint32_t>& args);
+    bool dispatch(std::uint32_t object, std::uint32_t slot, const CallArgs& args);
+    bool dispatch_named(const char* name, std::uint32_t object, const CallArgs& args);
 
 private:
     // the Mess_* text calls the displays make (seams, by retail address)

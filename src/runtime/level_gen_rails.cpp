@@ -52,9 +52,9 @@ std::uint32_t LevelGen::op_new(std::uint32_t size) {
 }
 
 // a virtual call on an engine object: the slot of its class's vtable is the service (the object comes first).
-std::uint32_t LevelGen::virtual_call(std::uint32_t object, std::uint32_t slot, std::vector<std::uint32_t> args) {
+std::uint32_t LevelGen::virtual_call(std::uint32_t object, std::uint32_t slot, CallArgs args) {
     const std::uint32_t target = word_at(m_, word_at(m_, object) + 4 * slot);
-    args.insert(args.begin(), object);
+    args.insert_front(object);
     s_.note(pspool::service_name(target), std::move(args));
     return static_cast<std::uint32_t>(s_.value(pspool::service_name(target)));
 }
@@ -104,12 +104,12 @@ void LevelGen::create_rails(std::uint32_t self) {
 // and a closing node) is made, asked its size, laid out in one block with a table of offsets (the engine's NumNodes, OffsetList and TrigFile) and freed again. Each node class
 // is an engine object: its constructor, and the size and write methods of its vtable, are services.
 void LevelGen::build_nodes(std::uint32_t self) {
-    const auto make = [&](std::uint32_t size, std::uint32_t ctor, std::uint32_t vtable, std::vector<std::uint32_t> args) -> std::uint32_t {
+    const auto make = [&](std::uint32_t size, std::uint32_t ctor, std::uint32_t vtable, CallArgs args) -> std::uint32_t {
         const std::uint32_t object = op_new(size);
         if (object == 0) {
             return 0;
         }
-        args.insert(args.begin(), object);
+        args.insert_front(object);
         s_.note(pspool::service_name(ctor), std::move(args));
         set_word_at(m_, object, vtable);
         return object;

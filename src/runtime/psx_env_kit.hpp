@@ -31,7 +31,7 @@ public:
 
 private:
     [[nodiscard]] static std::uint32_t slot_record(std::uint32_t slot) { return psx::kSlotBase + slot * psx::kSlotStride; }
-    std::uint32_t call(std::uint32_t address, std::vector<std::uint32_t> args = {});
+    std::uint32_t call(std::uint32_t address, CallArgs args = {});
     void build_object_table(std::uint32_t record, std::uint32_t raw, std::int32_t objects);
     // the palette groups of the trailing tables: `wide` is the 256-colour group
     void read_palettes(std::uint32_t& entry, std::uint32_t& data, std::uint32_t count, std::uint32_t stride_words, std::uint32_t colours, std::uint32_t fill_words,

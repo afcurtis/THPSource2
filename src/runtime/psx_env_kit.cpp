@@ -86,7 +86,7 @@ constexpr std::uint32_t kSlotModelFlag = 0x3a;          // the "no model needs t
 
 }  // namespace
 
-std::uint32_t PsxEnvKit::call(std::uint32_t address, std::vector<std::uint32_t> args) {
+std::uint32_t PsxEnvKit::call(std::uint32_t address, CallArgs args) {
     char name[24];
     std::snprintf(name, sizeof name, "engine_%08x", address);
     s_.note(name, std::move(args));

@@ -68,7 +68,7 @@
 namespace opentony::kitdll {
 namespace {
 
-using Args = std::vector<std::uint32_t>;
+using Args = runtime::CallArgs;
 
 template <typename T>
 volatile T& retail(std::uint32_t address) {

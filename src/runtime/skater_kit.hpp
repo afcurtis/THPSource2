@@ -331,12 +331,12 @@ private:
     void negate_vector(Word source, Word destination);
     void wall_bounce(Word self);                                                       // (inside 0x0049e680) the wall test and the lean's distance query
     std::string query_line(Word record) const;                                         // the first 0x18 bytes of a query record, as the call's text
-    void thiscall(Word target, Word self, std::vector<Word> args = {}) {
-        args.insert(args.begin(), self);
+    void thiscall(Word target, Word self, CallArgs args = {}) {
+        args.insert_front(self);
         engine(target, std::move(args));
     }
-    Word thiscall_value(Word target, Word self, std::vector<Word> args = {}) {
-        args.insert(args.begin(), self);
+    Word thiscall_value(Word target, Word self, CallArgs args = {}) {
+        args.insert_front(self);
         return engine_value(target, std::move(args));
     }
 

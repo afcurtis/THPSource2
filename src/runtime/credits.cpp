@@ -26,9 +26,9 @@ std::uint32_t u(std::int32_t v) { return static_cast<std::uint32_t>(v); }
 
 }  // namespace
 
-void Credits::engine(std::uint32_t address, std::vector<std::uint32_t> args) { s_.note(engine_name(address), std::move(args)); }
+void Credits::engine(std::uint32_t address, CallArgs args) { s_.note(engine_name(address), std::move(args)); }
 
-std::uint32_t Credits::engine_value(std::uint32_t address, std::vector<std::uint32_t> args) {
+std::uint32_t Credits::engine_value(std::uint32_t address, CallArgs args) {
     engine(address, std::move(args));
     return static_cast<std::uint32_t>(s_.value(engine_name(address)));
 }
@@ -51,7 +51,7 @@ void Credits::poll_input() {
 // ---- the records ---------------------------------------------------------------------------------------------------
 
 // A virtual call on a record: the three record classes run natively, anything else is reported as the service `name`.
-void Credits::vcall_record(const char* name, std::uint32_t object, std::uint32_t slot, std::vector<std::uint32_t> args) {
+void Credits::vcall_record(const char* name, std::uint32_t object, std::uint32_t slot, CallArgs args) {
     const std::uint32_t vt = word_at(m_, object);
     const std::uint32_t a0 = args.empty() ? 0 : args[0];
     if (vt == kCreditsVtText) {
@@ -82,8 +82,8 @@ void Credits::vcall_record(const char* name, std::uint32_t object, std::uint32_t
             return;
         }
     }
-    std::vector<std::uint32_t> all{object};
-    all.insert(all.end(), args.begin(), args.end());
+    CallArgs all{object};
+    all.append(args);
     s_.note(name, std::move(all));
 }
 
