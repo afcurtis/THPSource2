@@ -387,4 +387,50 @@ inline constexpr std::array<Joint, 12> kShortJoints{{
     return true;
 }
 
+// Hawk's and Reynolds's Dreamcast bodies are taller than kJoints: on THPS2's animations the head sank into the collar and the shoulders sat low and far back. Their head and arms are
+// moved to where they are against the chest in the file. Done where a model is read, not at the import, so an import made before has it too; once a model only. The others are untouched
+inline void raise_dreamcast(std::vector<std::uint8_t>& model, const std::vector<std::string>& parts) {
+    constexpr std::size_t kParts = 19, kObjects = 12, kObjectSize = 36, kTable = kObjects + kParts * kObjectSize;
+    const auto u16 = [&](std::size_t at) { return static_cast<std::uint32_t>(model[at] | model[at + 1] << 8); };
+    const auto s32 = [&](std::size_t at) { return static_cast<std::int32_t>(u16(at) | u16(at + 2) << 16); };
+    if (parts.size() != kParts || model.size() < kTable + 4 + 4 * kParts || u16(0) != 4 || s32(8) != static_cast<int>(kParts) || s32(kTable) != static_cast<int>(kParts)) {
+        return;
+    }
+    const auto place = [&](std::size_t k, std::size_t axis) { return s32(kObjects + k * kObjectSize + 4 + 4 * axis) / 256; };   // 1/16 of the joints' unit
+    const auto part_of = [&](std::string_view name) { return static_cast<std::size_t>(std::find(parts.begin(), parts.end(), name) - parts.begin()); };
+    const auto joint_of = [](std::string_view name) { return std::find_if(kJoints.begin(), kJoints.end(), [&](const Joint& j) { return name == j.part; }); };
+    const std::size_t chest = part_of("chest"), shoulder = part_of("left_bicep");
+    if (chest == kParts || shoulder == kParts || place(shoulder, 1) > -146 * 16) {
+        return;
+    }
+    const Joint& trunk = *joint_of("chest");
+    for (const char* name : {"head", "left_bicep", "right_bicep", "left_forearm", "right_forearm", "left_hand", "right_hand"}) {
+        const std::size_t k = part_of(name);
+        if (k == kParts) {
+            continue;
+        }
+        const std::size_t at = static_cast<std::uint32_t>(s32(kTable + 4 + 4 * k));
+        if (at > model.size() - 28 || model.size() - 28 - at < 8 * static_cast<std::size_t>(u16(at + 2))) {
+            continue;
+        }
+        const Joint& joint = *joint_of(name);
+        const int usual[3] = {joint.x - trunk.x, joint.y - trunk.y, joint.z - trunk.z};
+        const auto shift = [&](std::size_t to, int by) {
+            const auto v = static_cast<std::uint16_t>(std::clamp(static_cast<int>(static_cast<std::int16_t>(u16(to))) + by, -32768, 32767));
+            model[to] = static_cast<std::uint8_t>(v & 0xff);
+            model[to + 1] = static_cast<std::uint8_t>(v >> 8);
+        };
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            const int move = place(k, axis) - place(chest, axis) - usual[axis] * 16;
+            for (std::size_t v = at + 28; v < at + 28 + 8 * static_cast<std::size_t>(u16(at + 2)); v += 8) {
+                if ((model[v + 6] & 2) == 0) {   // (2: a vertex of a neighbour, by its number)
+                    shift(v + 2 * axis, move);
+                }
+            }
+            shift(at + 12 + 4 * axis, move / 16);
+            shift(at + 14 + 4 * axis, move / 16);
+        }
+    }
+}
+
 }  // namespace opentony::runtime::styles

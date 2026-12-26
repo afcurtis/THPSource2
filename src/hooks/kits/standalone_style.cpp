@@ -73,6 +73,9 @@ const std::string& served_name(const styles::Ref& ref) {
     if (ref.game == 1 && !dreamcast && !styles::fit_thps1(model, names)) {
         return at->second;
     }
+    if (dreamcast) {
+        styles::raise_dreamcast(model, names);
+    }
     const std::string renamed = styles::write_parts(own, names);
     provide_file(std::string(own) + ".psx", std::move(model));
     provide_file(std::string(own) + ".psh", std::vector<std::uint8_t>(renamed.begin(), renamed.end()));

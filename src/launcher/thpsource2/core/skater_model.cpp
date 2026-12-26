@@ -413,7 +413,7 @@ bool SkaterModel::load(const fs::path& file, const fs::path& data, int skater) {
         *this = SkaterModel();
         return false;
     }
-    const std::vector<std::uint8_t> model = bytes(file);
+    std::vector<std::uint8_t> model = bytes(file);
     fs::path names = file;
     names.replace_extension(file.extension() == ".PSX" ? ".PSH" : ".psh");
     const std::vector<std::uint8_t> text = bytes(names);
@@ -422,6 +422,9 @@ bool SkaterModel::load(const fs::path& file, const fs::path& data, int skater) {
     std::transform(stem.begin(), stem.end(), stem.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     // THPS1's of the PC game's data are fitted to THPS2's joints as the game does it (kits/standalone_style.cpp)
     const bool fit = file.parent_path() == data && std::any_of(styles::kStyles.begin(), styles::kStyles.end(), [&](const styles::Entry& e) { return e.game == 1 && stem == e.model; });
+    if (file.parent_path().filename() == "skaters" && file.parent_path().parent_path().filename() == "THPS1") {   // its Dreamcast disc's
+        styles::raise_dreamcast(model, parts);
+    }
     std::vector<std::uint8_t> fitted = fit ? model : std::vector<std::uint8_t>();
     if ((!fit || styles::fit_thps1(fitted, parts)) && load(fit ? fitted : model) && pose(parts, bytes(model_in(data, "anims_fe")), skater)) {
         return true;

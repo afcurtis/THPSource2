@@ -111,9 +111,9 @@ ImVec4 kAccentActive = ImVec4(0.78f, 0.33f, 0.06f, 1.0f);
 const ImVec4 kGo = ImVec4(0.18f, 0.52f, 0.25f, 1.0f);   // the Quick Start button and its page's start buttons
 const ImVec4 kGoHover = ImVec4(0.23f, 0.62f, 0.31f, 1.0f);
 const ImVec4 kGoActive = ImVec4(0.14f, 0.43f, 0.20f, 1.0f);
-ImVec4 kSplit = ImVec4(0.84f, 0.45f, 0.13f, 1.0f);   // the home page's Play section: Split Screen in a warm orange, set apart from the quick starts' green
-ImVec4 kSplitHover = ImVec4(0.92f, 0.53f, 0.19f, 1.0f);
-ImVec4 kSplitActive = ImVec4(0.72f, 0.37f, 0.10f, 1.0f);
+ImVec4 kSplit = ImVec4(0.52f, 0.36f, 0.80f, 1.0f);   // Split Screen's card and Start: violet, far from Arcade's gold above it and Classic's blue
+ImVec4 kSplitHover = ImVec4(0.60f, 0.44f, 0.88f, 1.0f);
+ImVec4 kSplitActive = ImVec4(0.44f, 0.29f, 0.70f, 1.0f);
 const ImVec4 kArcade = ImVec4(0.80f, 0.56f, 0.09f, 1.0f);   // the home page's Arcade Mode card's accent: sunset gold
 const ImVec4 kCareer = ImVec4(0.18f, 0.42f, 0.62f, 1.0f);   // the home page's Classic Mode card's accent: steel blue
 // gold: the dot on the High Scores button after a new best, and the Last run card
@@ -8189,9 +8189,9 @@ private:
             rows = sc::best(board_shown, board_level, kind, kBoardRows);
         }
 
-        // the heading line: the level (with its game), what the table is, and at the right what was skipped in Saves/highscores.tsv
+        // the heading line: the level, what the table is, and at the right what was skipped in Saves/highscores.tsv
         {
-            const std::string title = all ? std::string("All levels") : sc::level_label(board_level);
+            const std::string title = all ? "All levels" : sc::level_name(board_level);   // (the list at the left says which game)
             ImGui::PushFont(g_heading_font, ImGui::GetStyle().FontSizeBase * 1.15f);
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted(title.c_str());
@@ -8901,13 +8901,6 @@ private:
         ImGui::RenderNavCursor(all, id);
         return pressed;
     }
-    // A card with a button of its own in its top `nav_top`: for the keys and the controller it sits under that (last_card_button's way), so Up goes to the button
-    static bool card_button(const char* name, ImVec2 size, float nav_top) {
-        const ImVec2 min = ImGui::GetCursorScreenPos();
-        const ImRect all(min, ImVec2(min.x + size.x, min.y + size.y)), nav(ImVec2(min.x, min.y + nav_top), all.Max);
-        ImGui::ItemSize(size);
-        return placed_button(name, all, nav);
-    }
     // How broad a big card's words are (mode_card's title and the line under it)
     float card_words(const char* title, const std::string& line) {
         const float base = ImGui::GetStyle().FontSizeBase, size = base * 2.0f;
@@ -8917,18 +8910,20 @@ private:
         }
         return std::max(wide, ImGui::GetFont()->CalcTextSizeA(base, FLT_MAX, 0.0f, line.c_str()).x);
     }
-    // On Arcade's card: who you skate as and on what, his model and the deck at the right under an Edit Skater button. All of it is that button: it opens Settings > Player.
+    float home_skater_words() const { return ImGui::GetFontSize() + px(10.0f); }   // how tall the line of words under the skater is
+    // On Arcade's card: who you skate as and on what, his model and the deck at the right, and under them Edit Skater as quiet words that light
+    // up and are underlined under the pointer or the focus. All of it is one button: it opens Settings > Player.
     // `words`: how broad the card's title is, which they stay clear of
     void home_skater(ImVec2 card, ImVec2 size, float words) {
-        const float edge = px(16.0f), button_h = ImGui::GetFrameHeight();
+        const float edge = px(16.0f), button_h = home_skater_words();
         const int who = chosen_skater(settings);
         const auto k = static_cast<std::size_t>(std::clamp(who, 0, static_cast<int>(kSkaterSlots) - 1));
         const bool any_style = settings.arcade_shuffle_style && skater_style_count(who) + static_cast<int>(skater_styles(deck_data(), imported_root(), who).size()) >= 2;
         const char* const label = settings.shuffle_skater ? "Skater: Shuffle" : "Edit Skater";
-        const float label_w = ImGui::CalcTextSize(label).x, button_w = label_w + px(28.0f);
+        const float arrow = px(4.0f), label_w = ImGui::CalcTextSize(label).x + px(8.0f) + arrow, button_w = label_w + px(16.0f);
         // the skater and the deck, as tall as the card leaves them; smaller together where the title needs the room
-        const float top = card.y + edge + button_h + px(10.0f);
-        float tall = card.y + size.y - px(14.0f) - top;
+        const float bottom = card.y + size.y - px(8.0f) - button_h;   // the pictures stand on the words
+        float tall = bottom - px(2.0f) - (card.y + px(14.0f));
         const ShownSkater* skater = nullptr;
         SDL_Texture* deck = nullptr;
         if (!settings.shuffle_skater && tall >= px(70.0f)) {
@@ -8948,25 +8943,33 @@ private:
         }
         const bool pictures = parts > 0.0f && tall > 0.0f;
         const float broad = std::max(button_w, pictures ? std::ceil(parts * tall) : 0.0f);
-        const ImVec2 at(std::floor(card.x + size.x - edge - broad), std::floor(card.y + edge));
+        const ImVec2 at(std::floor(card.x + size.x - edge - broad), std::floor(bottom));
         const ImRect chip(at, ImVec2(at.x + broad, at.y + button_h));
-        const ImRect all(at, ImVec2(chip.Max.x, pictures ? card.y + size.y - px(10.0f) : chip.Max.y));
-        if (placed_button("##homeskater", all, chip)) {
+        const ImRect all(ImVec2(at.x, pictures ? std::floor(at.y - px(2.0f) - tall) : at.y), chip.Max);
+        // for the keys and the controller as broad as the card, so Up goes back to Arcade and not to Classic
+        if (placed_button("##homeskater", all, ImRect(ImVec2(card.x, chip.Min.y), ImVec2(card.x + size.x, chip.Max.y)))) {
             page = "player";
         }
         tooltip("Change your Arcade Mode skater, style, deck and tricks.");
-        const bool hot = ImGui::IsItemHovered() || ImGui::IsItemFocused(), down = hot && ImGui::IsItemActive();
+        const bool hot = ImGui::IsItemHovered() || ImGui::IsItemFocused();
         ImDrawList* const draw = ImGui::GetWindowDrawList();
-        draw->AddRectFilled(chip.Min, chip.Max, ImGui::GetColorU32(down ? ImGuiCol_ButtonActive : hot ? ImGuiCol_ButtonHovered : ImGuiCol_Button), ImGui::GetStyle().FrameRounding);
-        if (const float line = ImGui::GetStyle().FrameBorderSize; line > 0.0f) {
-            draw->AddRect(chip.Min, chip.Max, ImGui::GetColorU32(ImGuiCol_Border), ImGui::GetStyle().FrameRounding, line);
+        {   // the words and a small arrow, dim as the card's own second line until they are pointed at
+            const ImU32 ink = hot ? ImGui::GetColorU32(ImGuiCol_Text) : ImGui::GetColorU32(kDim);
+            const float x = std::floor(chip.Min.x + (broad - label_w) * 0.5f), y = std::floor(chip.Min.y + (button_h - ImGui::GetFontSize()) * 0.5f);
+            const float end = x + label_w - arrow - px(8.0f), mid = std::floor(y + ImGui::GetFontSize() * 0.55f);
+            draw->AddText(ImVec2(x, y), ink, label);
+            const ImVec2 points[] = {ImVec2(x + label_w - arrow, mid - arrow), ImVec2(x + label_w, mid), ImVec2(x + label_w - arrow, mid + arrow)};
+            draw->AddPolyline(points, 3, ink, px(1.5f));
+            if (hot) {
+                const float under = std::floor(y + ImGui::GetFontSize()) + 0.5f;
+                draw->AddLine(ImVec2(x, under), ImVec2(end, under), ImGui::GetColorU32(kArcade), px(1.5f));
+            }
         }
-        draw->AddText(ImVec2(std::floor(chip.Min.x + (broad - label_w) * 0.5f), chip.Min.y + ImGui::GetStyle().FramePadding.y), ImGui::GetColorU32(ImGuiCol_Text), label);
         if (!pictures) {
             return;
         }
         float x = std::floor(at.x + (broad - parts * tall) * 0.5f);
-        const float y = std::floor(card.y + size.y - px(14.0f) - tall);
+        const float y = all.Min.y;
         if (skater != nullptr) {
             draw_skater(*skater, ImVec2(x, y), ImVec2(skater_part * tall, tall));
             x = std::floor(x + (skater_part + gap_part) * tall);
@@ -8979,12 +8982,12 @@ private:
     // A home page card: the theme's surface with the mode's colour washed in from the left, a strip down the left edge, a drawn icon, the title and the
     // line under it left-aligned. Big: the icon at the top left, the words at the bottom. Small: icon and words in one row. Disabled: grey, a COMING SOON pill
     bool mode_card(const char* id, const char* title, const CardLine& what, CardIcon icon, const ImVec4& colour, ImVec2 size, bool big, bool arrow = false,
-                   bool soon = false, float nav_top = 0.0f) {
+                   bool soon = false) {
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0, 0, 0, 0));
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0, 0, 0, 0));
         ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
-        const bool pressed = nav_top > 0.0f ? card_button(id, size, nav_top) : ImGui::Button(id, size);
+        const bool pressed = ImGui::Button(id, size);
         ImGui::PopStyleColor(4);
         const bool hot = !soon && (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) || ImGui::IsItemFocused());
         const bool down = hot && ImGui::IsItemActive();
@@ -9101,14 +9104,13 @@ private:
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing, spacing));
         ImGui::BeginDisabled(task.running || blocked || !check.usable());
         const ImVec2 arcade_at = ImGui::GetCursorScreenPos();
-        const float chip_low = px(16.0f) + ImGui::GetFrameHeight() + px(4.0f);   // the skater's button ends here, from the card's top
         ImGui::SetNextItemAllowOverlap();   // the skater's button over it takes the pointer first
         focus_mode(kLastModeArcade);
         // the games Arcade plays: THPS1+2, and +3 / +4 for each PSX disc imported
         const std::string arcade_games = std::string("THPS1+2") + (levels_in(opentony::runtime::level_set::kThps3) ? "+3" : "") +
                                          (levels_in(opentony::runtime::level_set::kThps4) ? "+4" : "");
         if (mode_card("##arcade", running && last_mode == kLastModeArcade ? "Running" : "Arcade Mode", CardLine{arcade_games.c_str(), nullptr, "Restored"}, CardIcon::Stopwatch,
-                      kArcade, ImVec2(half, big_h), true, false, false, chip_low)) {
+                      kArcade, ImVec2(half, big_h), true)) {
             start_play(-1, false, true);
         }
         nav_spot(1, kLastModeArcade + 1, true);
@@ -12749,9 +12751,9 @@ void apply_theme(bool light) {
     kAccent = light ? ImVec4(0.68f, 0.28f, 0.03f, 1.0f) : ImVec4(0.89f, 0.40f, 0.09f, 1.0f);
     kAccentHover = light ? ImVec4(0.60f, 0.24f, 0.02f, 1.0f) : ImVec4(0.96f, 0.50f, 0.16f, 1.0f);
     kAccentActive = light ? ImVec4(0.52f, 0.20f, 0.02f, 1.0f) : ImVec4(0.78f, 0.33f, 0.06f, 1.0f);
-    kSplit = light ? ImVec4(0.69f, 0.31f, 0.04f, 1.0f) : ImVec4(0.84f, 0.45f, 0.13f, 1.0f);
-    kSplitHover = light ? ImVec4(0.61f, 0.27f, 0.03f, 1.0f) : ImVec4(0.92f, 0.53f, 0.19f, 1.0f);
-    kSplitActive = light ? ImVec4(0.53f, 0.23f, 0.02f, 1.0f) : ImVec4(0.72f, 0.37f, 0.10f, 1.0f);
+    kSplit = light ? ImVec4(0.45f, 0.29f, 0.72f, 1.0f) : ImVec4(0.52f, 0.36f, 0.80f, 1.0f);
+    kSplitHover = light ? ImVec4(0.39f, 0.24f, 0.64f, 1.0f) : ImVec4(0.60f, 0.44f, 0.88f, 1.0f);
+    kSplitActive = light ? ImVec4(0.33f, 0.19f, 0.56f, 1.0f) : ImVec4(0.44f, 0.29f, 0.70f, 1.0f);
     colors[ImGuiCol_Text] = light ? ImVec4(0.09f, 0.10f, 0.12f, 1.0f) : colors[ImGuiCol_Text];
     colors[ImGuiCol_WindowBg] = light ? ImVec4(0.95f, 0.955f, 0.965f, 1.0f) : ImVec4(0.08f, 0.085f, 0.095f, 1.0f);
     colors[ImGuiCol_ChildBg] = ImVec4(0, 0, 0, 0);

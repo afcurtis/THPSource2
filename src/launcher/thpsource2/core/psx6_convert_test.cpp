@@ -657,6 +657,31 @@ int test_skaters() {
             CHECK(std::equal(made.file.begin() + static_cast<std::ptrdiff_t>(box), made.file.begin() + static_cast<std::ptrdiff_t>(box) + 12, made.file.begin() + static_cast<std::ptrdiff_t>(hand)));
             CHECK(get(made.file, model + 28, 2) == 16 && get(made.file, model + 30, 2) == 6 * 16 && get(made.file, model + 32, 2) == (0x10000 - 15 * 16));
         }
+        {   // raise_dreamcast: a skater of the usual height is left alone; a tall one's head and arms move by what their joints are off against the chest, his legs do not
+            Bytes tall = made.file;
+            styles::raise_dreamcast(tall, parts);
+            CHECK(tall == made.file);
+            const auto part = [&](const char* name) { return static_cast<std::size_t>(std::find(parts.begin(), parts.end(), name) - parts.begin()); };
+            const auto points = [&](const Bytes& from, const char* name) { return get(from, 12 + 19 * 36 + 4 + 4 * part(name), 4) + 28; };
+            const auto joint = [&](const char* name, int x, int y, int z) {
+                const std::size_t at = 12 + 36 * part(name) + 4;
+                set32(tall, at, x * 4096);
+                set32(tall, at + 4, y * 4096);
+                set32(tall, at + 8, z * 4096);
+            };
+            joint("chest", 0, -118, 7);
+            joint("left_bicep", 18, -149, 1);
+            joint("head", 0, -164, -1);
+            const Bytes stood = tall;
+            styles::raise_dreamcast(tall, parts);
+            const auto moved = [&](const char* name, std::size_t axis) {
+                const std::size_t at = points(tall, name) + 2 * axis;
+                return static_cast<int>(static_cast<std::int16_t>(get(tall, at, 2) - get(stood, at, 2)));
+            };
+            CHECK(moved("head", 0) == 0 && moved("head", 1) == -5 * 16 && moved("head", 2) == -8 * 16);
+            CHECK(moved("left_bicep", 0) == -5 * 16 && moved("left_bicep", 1) == -6 * 16 && moved("left_bicep", 2) == -10 * 16);
+            CHECK(moved("chest", 1) == 0 && moved("left_thigh", 1) == 0);
+        }
         ModelPicture picture;   // the 16-bit coordinates: both halves of the texture show
         CHECK(draw_skater_model(made.file, 170, picture));
         int red = 0, blue = 0;
