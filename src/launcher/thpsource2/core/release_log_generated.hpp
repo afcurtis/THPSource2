@@ -12,7 +12,7 @@ struct BundledRelease {
 inline constexpr BundledRelease kBundledReleases[] = {
     {"v1.3.0", "2026-12-24", R"NOTES(# THPSource2 v1.3.0
 
-THPS1, 2, 3 and 4 in one game. No game files are included. You still need your own copy of THPS2 for PC. The other games' discs (THPS1 on Dreamcast, THPS3 and THPS4 on PlayStation) are optional.
+THPS1+2+3+4. Every game of the first generation is back, and better than it ever was. No game files are included. You still need your own copy of THPS2 for PC. The other games' discs (THPS1 on Dreamcast, THPS3 and THPS4 on PlayStation) are optional.
 
 ---
 
@@ -30,8 +30,8 @@ THPS1, 2, 3 and 4 in one game. No game files are included. You still need your o
 - Career for each game, opened level by level as the originals did, with their contests
 - THPS4's career: no clock, goals to ride up to, and points that buy the next level
 - Your Classic Mode saves and contest medals count too
-- Gap Attack: two minutes, points from gaps only, and every gap glows
-- Golf cart: set Ride to Kart in Settings, then Free Skate
+- Gap Attack: a new mode. Two minutes to find as many gaps as you can, points from gaps only, and every gap glows
+- Ever wanted to drive the golf cart in School II? Set Ride to Kart in Arcade Mode's Settings, then Free Skate any level
 - Shoulder buttons turn the pages of the level lists
 - Competition is gone as a mode of its own: its contests are now in Career
 - Career goals no longer count with a cheat on. Goals got that way before are taken out, and can be earned again
@@ -51,7 +51,7 @@ THPS1, 2, 3 and 4 in one game. No game files are included. You still need your o
 
 ## 🎥 Camera
 
-- First person: ride, flip and bail through the skater's own eyes. Settings > Gameplay > Camera views > Extended (6 views), then press the camera button in the game
+- First person, if you have the stomach for it: ride, flip and bail through the skater's own eyes. Settings > Gameplay > Camera views > Extended (6 views), then press the camera button in the game
 - The game always starts on the camera you used last
 
 ## 🏗️ Park Editor
@@ -64,7 +64,7 @@ THPS1, 2, 3 and 4 in one game. No game files are included. You still need your o
 
 ## 🏆 Trophies
 
-- 184 to earn, with what you have already done counted
+- Nearly 200 to earn, with what you have already done counted
 - The card you get in the game has THPS2's own lettering
 
 ## 👥 Split Screen
@@ -82,9 +82,14 @@ THPS1, 2, 3 and 4 in one game. No game files are included. You still need your o
 - A second start brings the open launcher forward
 - A change log, and What's new after an update
 
+## ⚡ Under the hood
+
+- Substantial performance improvements: levels load much faster, and weaker hardware plays better
+- Vector fonts are on by default in the Enhanced preset
+
 ## 🔧 Fixes
 
-- Wall rides at high frame rates: the grind button had less time to start one at 60 fps and above than at 30
+- Wall rides are as easy to start at 60 fps and above as at 30
 - Taxis, other traffic and moving platforms move smoothly at high frame rates
 - A full disk or a busy file no longer costs you your career, scores or settings, and the game says when your progress is not being saved
 - Split Screen Tag: the chase starts, and ending the run no longer crashes
@@ -96,6 +101,8 @@ THPS1, 2, 3 and 4 in one game. No game files are included. You still need your o
 - Controllers can reach every part of the launcher's pages
 
 Updating keeps your settings, saves and scores.
+
+Please let me know of any bugs or good ideas!
 )NOTES"},
     {"v1.2.1", "2026-12-22", R"NOTES(# THPSource2 v1.2.1
 
