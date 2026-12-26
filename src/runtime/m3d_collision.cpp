@@ -1,6 +1,7 @@
 #include "m3d_views.hpp"
 
 #include "host_options.hpp"
+#include "level_set.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -506,6 +507,8 @@ void M3dKit::cull_objects_to_view(Word objects, Word mask) {
         }
     }
     const float offsets_single[2] = {to_float(near_offset), to_float(far_offset)};
+    // host side: THPS4's Alcatraz (CurrentLevel, read in that set only: retail's function does not)
+    const bool far_rooms = host_options().level_set == level_set::kThps4 && global_word(m_, 0x0056a898) == static_cast<Word>(level_set::kAlcatrazRow);
     for (Word at = objects; at != 0; at = RuntimeCollisionObjectView(m_, at).collision_next().address) {
         const RuntimeCollisionObjectView object(m_, at);
         object.set_flags(static_cast<std::uint16_t>(object.flags() & 0x7fff));
@@ -527,6 +530,9 @@ void M3dKit::cull_objects_to_view(Word objects, Word mask) {
             const float high = cull_reach(as_float(kLimitHigh), box_room);
             const float low = cull_reach(as_float(kLimitLow), box_room);
             outside =!(rel[0] < high) || rel[0] < low || !(rel[1] < high) || rel[1] < low || (((flags & 0x2000) == 0) && !(rel[2] < high)) || rel[2] < low;
+            if (far_rooms && level_set::far_room_hidden(level_set::kAlcatrazRow, object.position_q12(2) >> 12, camera.z())) {
+                outside = true;   // host side: Alcatraz's prison, seen from the island (level_set.hpp)
+            }
             if (!outside) {
                 const CollisionModelDataHeaderView model(m_, model_of(m_, object));
                 float radius = to_float(static_cast<long double>(static_cast<std::int32_t>(model.radius()) >> 12));

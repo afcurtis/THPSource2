@@ -280,6 +280,8 @@ trigger's owner, and `SkaterKit::handle_timer` (the kart: `KartPlay::frame`) doe
 clock tower: 196 units). `doors_open`: outside the career 0xcd answers "got" on THPS4's levels (it read THPS2's goals of that row): London's two in the street (1114, 1116), Alcatraz's
 cells, Shipyard's 857 are open there; in the career London's two still wait for goal 3. All 14 ridden: `teleports4.py`. THPS3 has none: only 0x98, back to a restart (Suburbia 1,
 Canada 3, Downhill 3, Foundry 4, Los Angeles 2).
+**Alcatraz's prison** is a separate block in the air over the bay (115 objects, z 20934 and up; all else 14873 at most), in plain sight with the fog pushed out. `level_set::far_room_hidden`:
+`cull_objects_to_view` skips objects past z 18000 while the view's camera is short of it (each Split Screen view by its own camera; drawing only). No other THPS4 level has such a block.
 **Rides that work** (career4.py; `trace` prints the skater, `hold:` a key under other steps; spin = numpad 7, 0x47): in the message of commit 281b648; helpers `pk.sh`, `v.sh`, `faces.py K X0,Z0,X1,Z1`, `rails.py K` in `thps4-career/`.
 
 **F5's code.** `Career`: phases `kJudged`, `kStandings`; events `kBeaten`, `kLetter`, `kHeat`; `elsewhere(goals, pro)`, `taken(bits)`, `item(node)`, `items()`, `end_heat()`, `seed()`,

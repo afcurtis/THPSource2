@@ -290,7 +290,11 @@ int main() {
         expect(nth_count_goal(types, 0) == 4 && nth_count_goal(types, 1) == 5 && nth_count_goal(types, 2) == 7 && nth_count_goal(types, 3) == -1, "the Nth count goal");
         host_options().level_set = kThps4;
         expect(!thps3_row(0), "a THPS4 row is no THPS3 row");
+        expect(far_room_hidden(2, 20934, 14873) && !far_room_hidden(2, 14873, 3000) && !far_room_hidden(2, 20934, 21000) && !far_room_hidden(2, 14873, 21000) &&
+                   !far_room_hidden(1, 20934, 3000),
+               "Alcatraz's prison is hidden from the island only");
         host_options().level_set = kThps3;
+        expect(!far_room_hidden(2, 20934, 3000), "THPS3's row 2 has no such room");
         expect(thps3_row(0) && !thps3_row(9) && thps3_item(0x18) && thps3_item(0x1a) && !thps3_item(0x19) && !thps3_item(0x10), "THPS3's items on its rows only");
         expect(gap_bits(0x0056a23c, 2, 1) == kSetGapBits + 7 * 4 && gap_bits(0x0056a23c, 9, 0) == 0x0056a23c + 27 * 4, "the set's gap bits for its rows only");
         host_options().level_set = kThps2;

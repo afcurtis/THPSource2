@@ -88,6 +88,15 @@ constexpr std::uint32_t kPacketSkyModel = 0x08000000u;
 [[nodiscard]] inline bool thps3_row(std::int32_t level) noexcept { return host_options().level_set == kThps3 && set_row(level); }
 [[nodiscard]] constexpr bool thps3_item(std::uint32_t kind) noexcept { return kind == 0x18 || kind == 0x1a; }
 
+// THPS4's Alcatraz (row 2) keeps the inside of its prison, reached only by teleports, as a separate block in the air over the bay, where the PSX's draw distance never
+// showed it. An object there is not drawn while the camera is outside it (M3dKit::cull_objects_to_view); only the drawing changes. Object positions (a3alc_g.psx): the
+// prison's 115 have z 20934 and up, everything else's z is 14873 at most. No other THPS4 level has such a block. z in whole units
+constexpr int kAlcatrazRow = 2;
+constexpr std::int32_t kAlcatrazPrisonZ = 18000;
+[[nodiscard]] inline bool far_room_hidden(std::int32_t level, std::int32_t object_z, std::int32_t camera_z) noexcept {
+    return host_options().level_set == kThps4 && level == kAlcatrazRow && object_z >= kAlcatrazPrisonZ && camera_z < kAlcatrazPrisonZ;
+}
+
 // THPS4's script opcodes THPS2 does not know (L1: 0x12c and 0x12e with no operand, 0x12d with one u16, in type-6 nodes): the operand bytes to step over in the THPS3
 // and THPS4 sets, -1 for any other opcode or set (the dispatcher's and the skip walker's "Unknown command" assert)
 [[nodiscard]] inline int imported_opcode_operands(std::uint32_t opcode) noexcept {
