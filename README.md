@@ -6,7 +6,7 @@
 
 ## THPS1+2+3+4, restored
 
-The original generation of Tony Hawk's Pro Skater, together in one game. These aren't remakes: it's the original levels on the original engine.
+The original generation of Tony Hawk's Pro Skater, together in one game. This isn't a remake: it's the original levels on the original engine.
 THPSource2 is a full decompilation of the PC version of THPS2, rebuilt to run natively on modern Windows and Linux.
 
 <table>
@@ -27,13 +27,12 @@ THPSource2 is a full decompilation of the PC version of THPS2, rebuilt to run na
 
 ## The good stuff
 
-- **Four games, one skater.** Take your skater, tricks and deck through levels from THPS1, 2, 3 and 4
 - **A career for every game**, including THPS4's free-roam goals with no two-minute clock
 - **Moves on any level.** Reverts in the Hangar, spine transfers in the Warehouse, or each level played the way it was made
-- **Modern looks.** Up to 240 fps, any resolution including ultrawide, no fog, and AI-upscaled textures
+- **Modern looks.** Up to 240 fps, any resolution including ultrawide, no fog, and upscaled texture/font options
 - **Time of day and weather**, from a clear sunrise to a snowy night
 - **Split Screen** for two players, and a **Park Editor** with far bigger parks
-- **184 trophies**, leaderboards and progress for every level and skater
+- **100+ trophies**, leaderboards and progress for every level and skater
 
 ## New game modes
 
@@ -54,7 +53,7 @@ THPS2 is the one you need. Add any of the other discs you own and their levels, 
 
 ## Ways to play
 
-- **Arcade Mode:** pick a level and go. Speed Run, Gap Attack, Career, Single Session and Free Skate, with everything unlocked.
+- **Arcade Mode:** pick a level and go. Speed Run, Gap Attack, Career, Single Session and Free Skate.
 - **Classic Mode:** THPS2 as you remember it, menus, career and saves included, with your settings applied
 - **Split Screen:** Free Skate, Trick Attack, Graffiti, Tag, Horse, Combo Duel and Gap Hunt
 - **Park Editor:** parks up to 100x100, stacks up to 10 high, 32 gaps, and undo
