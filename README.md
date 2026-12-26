@@ -25,6 +25,13 @@ THPSource2 is a full decompilation of the PC version of THPS2, rebuilt to run na
 > **No game files are included.** You need your own copy of the PC game. THPSource2 is a fan project, not affiliated with or endorsed by
 > Activision, Neversoft or Tony Hawk. Tony Hawk's Pro Skater is a trademark of Activision.
 
+## New game modes
+
+- **Speed Run:** get every goal on a level as fast as you can. Split times show how you're doing against your best
+- **Gap Attack:** two minutes, and only gaps score. Every gap glows so you can hunt them down
+- **Combo Duel** (Split Screen): the biggest single combo wins
+- **Gap Hunt** (Split Screen): whoever lands the most different gaps wins
+
 ## The good stuff
 
 - **Four games, one skater.** Take your skater, tricks and deck through levels from THPS1, 2, 3 and 4
@@ -33,7 +40,6 @@ THPSource2 is a full decompilation of the PC version of THPS2, rebuilt to run na
 - **Modern looks.** Up to 240 fps, any resolution including ultrawide, no fog, and AI-upscaled textures
 - **Drive the School II golf cart** on any level in Arcade Mode's Free Skate
 - **Time of day and weather**, from a clear sunrise to a snowy night
-- **Gap Attack**, a new mode where only gaps score, and every gap glows
 - **Split Screen** for two players, and a **Park Editor** with far bigger parks
 - **184 trophies**, leaderboards and progress for every level and skater
 
@@ -50,7 +56,7 @@ THPS2 is the one you need. Add any of the other discs you own and their levels, 
 
 ## Ways to play
 
-- **Arcade Mode:** pick a level and go. Career, Single Session, Speed Run, Gap Attack and Free Skate, with everything unlocked.
+- **Arcade Mode:** pick a level and go. Speed Run, Gap Attack, Career, Single Session and Free Skate, with everything unlocked.
 - **Classic Mode:** THPS2 as you remember it, menus, career and saves included, with your settings applied
 - **Split Screen:** Free Skate, Trick Attack, Graffiti, Tag, Horse, Combo Duel and Gap Hunt
 - **Park Editor:** parks up to 100x100, stacks up to 10 high, 32 gaps, and undo
