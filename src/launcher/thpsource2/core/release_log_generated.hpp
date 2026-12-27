@@ -10,6 +10,18 @@ struct BundledRelease {
 };
 
 inline constexpr BundledRelease kBundledReleases[] = {
+    {"v1.3.1", "2026-12-27", R"NOTES(# THPSource2 v1.3.1
+
+A small fixes-only update. No game files are included. You still need your own copy of THPS2 for PC.
+
+---
+
+## 🔧 Fixes
+
+- Classic Mode: Load Career no longer saves over your career after you back out of saving a park in the Park Editor (#27). This one was in the original game too. A career already lost this way (listed as "Empty", Load failed) can't be repaired, but a copy of the save put back in the Saves folder will load
+
+Updating keeps your settings, saves and scores.
+)NOTES"},
     {"v1.3.0", "2026-12-26", R"NOTES(# THPSource2 v1.3.0
 
 THPS1+2+3+4. Every game of the first generation is back, and better than it ever was. No game files are included. You still need your own copy of THPS2 for PC. The other games' discs (THPS1 on Dreamcast, THPS3 and THPS4 on PlayStation) are optional.
