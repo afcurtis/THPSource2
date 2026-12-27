@@ -1,5 +1,6 @@
 #include "mmu_views.hpp"
 #include "seam_addresses_generated.hpp"
+#include "host_options.hpp"
 
 #include <algorithm>
 
@@ -249,6 +250,12 @@ MmuKit::Word MmuKit::finalize_screen(std::int32_t key) {
     }
     set_global_word(m_, globals::kManager, 0);
     set_global_word(m_, globals::kScreenMode, 0);
+    if (s_.live() && host_options().retail_fixes) {
+        // Retail forgets the park to save only when it was saved: after Back at its name, the next Load Career became a save under the park's name, of the unread load
+        // buffer, over the career (issue #27)
+        set_global_word(m_, globals::kParkBuffer, 0);
+        set_global_word(m_, globals::kParkBytes, 0);
+    }
     const Word career = global_word(m_, globals::kCareerLoadBuffer);
     if (career != 0) {
         if (key == 1) {

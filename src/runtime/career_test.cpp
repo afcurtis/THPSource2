@@ -4,6 +4,7 @@
 #include "save_check.hpp"
 #include "career.hpp"
 #include "career_tables.hpp"
+#include "mmu_kit.hpp"
 #include "host_options.hpp"
 #include "level_set.hpp"
 #include "skater_manager.hpp"
@@ -412,6 +413,31 @@ void test_damaged_saves_are_refused() {
     CHECK(save_check::replay_sum(0, replay) != sum);
 }
 
+// issue #27: a park save left with Back is forgotten. Retail kept it, and the next Load Career saved the unread load buffer over the career, under the park's name
+void test_a_park_save_left_with_back_is_forgotten() {
+    struct Host final : ServiceHost {
+        std::uint32_t call(const std::string&, const std::vector<std::uint32_t>&, const std::string&) override { return 0; }
+    } host;
+    const auto left_after_back = [&](bool fixes) {
+        RetailMemory memory;
+        memory.add_region(0x00535000, 0x1000);
+        memory.add_region(0x0056a000, 0x1000);
+        memory.add_region(0x006a1000, 0x1000);
+        RetailServices services;
+        services.attach(&host);
+        mmu::MmuKit kit(memory, services);
+        memory.set32(mmu::globals::kManager, 0);
+        memory.set32(mmu::globals::kParkBuffer, 0x00700000);
+        memory.set32(mmu::globals::kParkBytes, 0x1e00);
+        host_options().retail_fixes = fixes;
+        (void)kit.finalize_screen(2);
+        host_options().retail_fixes = false;
+        return memory.u32(mmu::globals::kParkBytes) != 0 || memory.u32(mmu::globals::kParkBuffer) != 0;
+    };
+    CHECK(left_after_back(false));   // as retail
+    CHECK(!left_after_back(true));
+}
+
 int main() {
     test_level_table_and_goal_lookup();
     test_giving_a_tape_awards_cash_and_reports_it();
@@ -425,6 +451,7 @@ int main() {
     test_skater_manager_selects_characters_and_costumes();
     test_save_image_round_trip();
     test_damaged_saves_are_refused();
+    test_a_park_save_left_with_back_is_forgotten();
     test_trick_unlock_state_on_retail_memory();
     test_buying_a_trick_spends_cash_and_marks_it_purchased();
     if (failures != 0) {

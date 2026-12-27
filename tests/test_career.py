@@ -48,7 +48,7 @@ def replay_tool(tmp_path_factory):
 @pytest.fixture(scope="module")
 def unit_tool(tmp_path_factory):
     return _compile(tmp_path_factory.mktemp("career_unit"), "opentony_career_test",
-                    ["src/runtime/career_test.cpp", *SOURCES])
+                    ["src/runtime/career_test.cpp", *SOURCES, "src/runtime/mmu_manager.cpp", "src/runtime/mmu_setup.cpp", "src/runtime/heap.cpp"])
 
 
 def test_fixtures_are_present():
