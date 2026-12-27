@@ -298,6 +298,8 @@ bool trophies_take(int& trophy) {
     return true;
 }
 
+bool trophies_as_messages() { return g_as_messages; }
+
 int trophies_waiting() { return g == nullptr ? 0 : static_cast<int>(g->to_show.size()); }
 
 }  // namespace opentony::kitdll

@@ -44,30 +44,6 @@ void play(sr::Recorder& recorder, bool cheat = false) {
     }
 }
 
-void test_cheat_rule() {
-    std::uint8_t table[4 * sr::kCheatCount] = {};
-    table[4 * 8 + 2] = 100;   // Weight, normal
-    CHECK(!sr::cheat_on(table));
-    for (int k = 0; k < 3; ++k) {   // skater unlocks: no on/off
-        table[4 * k] = 1;
-        table[4 * k + 2] = 1;
-    }
-    table[4 * 7 + 2] = 1;           // STUD: max stats are allowed
-    CHECK(!sr::cheat_on(table));
-    table[4 * 8 + 2] = 0;           // a table not yet set up
-    CHECK(!sr::cheat_on(table));
-    table[4 * 8 + 2] = 150;         // Weight changed
-    CHECK(sr::cheat_on(table));
-    table[4 * 8 + 2] = 100;
-    for (int k : {3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16}) {
-        table[4 * k + 2] = 1;
-        CHECK(sr::cheat_on(table));
-        table[4 * k + 2] = 0;
-    }
-    table[4 * 12] = 1;              // unlocked but off
-    CHECK(!sr::cheat_on(table));
-}
-
 void test_runs(const fs::path& scratch) {
     const fs::path file = scratch / "runs.tsv";
     std::vector<std::string> log;
@@ -375,7 +351,6 @@ int main() {
     const fs::path scratch = fs::temp_directory_path() / ("score_recorder_test_" + std::to_string(std::rand()));
     fs::remove_all(scratch);
     fs::create_directories(scratch);
-    test_cheat_rule();
     test_runs(scratch);
     test_held_runs(scratch);
     test_sessions(scratch);

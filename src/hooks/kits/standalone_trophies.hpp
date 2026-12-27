@@ -27,5 +27,6 @@ void trophies_flush(bool last);
 // The next trophy to show, by its place in trophies::kRows, oldest first; false when there is none. On the game's own thread. Past play's are never among them
 bool trophies_take(int& trophy);
 int trophies_waiting();
+bool trophies_as_messages();   // the video has no letters for a card: the game's messages say it
 
 }  // namespace opentony::kitdll

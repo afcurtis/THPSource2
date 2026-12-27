@@ -244,6 +244,7 @@ The main menu's line is PROGRESS now ("Progress" below), status 0x46.
     skater's name, looks and parts still come from the newest `.SAV` (`load_saved_custom_skaters`), the binding blocks (record +0xcc, staging +0x1c68) do not. The player can copy them by hand: Edit Tricks > Load from career... (`docs/launcher/trick-sets.md`).
     **Stats never cross (2026-12-26, the person's ask):** Arcade's career in memory has every
     skater at 10 (`write_max_stats`, `write_arcade_stats`), so no `.SAV` may be written from it: `user_file_locked` holds under `OT_ARCADE` too (it asked for `OT_QUICK_START` alone, which the launcher leaves empty for Arcade).
+  - **No cheats in Arcade or the Split Screen (2026-12-27).** `host_options().cheats_off`: the pause codes do nothing (`BitKit::cheat_code`), `Career::get_cheat` answers off, and `standalone_cheats.cpp` puts any cheat found on back to off at every poll. What follows is the net under it.
   - **Cheats (2026-12-24).** From the poll a cheat is on, a CAREER run keeps nothing (`CareerRun::cheat`, as THPS4's); what it got before stays. The goals screen says "A CHEAT WAS ON: GOALS AFTER IT ARE NOT KEPT"
     (`arcade_run_note`). Goals an older build kept are taken out once (`drop_cheat_goals`, then the file says `# cheats checked`) and can be got again; the levels they opened stay open (`# opened` lines).
   - **Not kept.** `kits/career_store.hpp`: a career file that cannot be read or written makes the Arcade menu say "YOUR PROGRESS IS NOT BEING SAVED" (`arcade_notice`); tried again every two seconds of the

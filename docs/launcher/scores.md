@@ -36,8 +36,8 @@ skipped and counted; `#` lines are comments. The file is the player's: they may 
 **What is recorded** (`src/hooks/kits/score_recorder.hpp`, fed by `standalone_scores.cpp`). `FrontScreens::switch_on_end_level` (`0x0044e0f0`) calls a host hook
 (`runtime/score_hooks.hpp`, null unless `OT_SCORES_FILE` is set) after it has entered a run of game mode 1 (a career level that is not a contest) or 3 (a single
 session) in the level's table of eight: the timer running out, End Run, a quick start's run too. A line is written when the run had one player, a score above 0
-(player `+0x16c` at the call, the number the table got), and no cheat on at any poll in a level (status 0 or 1) since the previous run ended: the cheat list
-`0x0056a374`, entries 3-6 and 9-16 on when `+2` is not 0, entry 8 (Weight) when it is not 100; STUD (max stats) and the skater unlocks are allowed. A second end with
+(player `+0x16c` at the call, the number the table got), and no cheat on at any poll in a level (status 0 or 1) since the previous run ended: `cheats_stop_scores()`
+(`standalone_cheats.cpp`; the table and the rule: `runtime/cheats.hpp`), the list `0x0056a374`, the pause codes' own words and the one-time codes used in the visit. Stud, All stats up to 10, No blood and the skater unlocks are allowed. A second end with
 no play between is ignored (one run, one line). Arcade's Competition ladder (2026-12-18, retired 2026-12-22) moved the
 `competition` rows from before it to `Saves\highscores_competition_before_ladder.tsv` at its first run; nothing moves rows any more, and the ladder's own rows stay on the boards. Free skate, contests (their judged result is a competition line instead), two players, the horse game and replays are never recorded here. `run.txt` says why a run was not.
 The quick start's speed runs and competitions, and the career's own competitions, are written by the kit itself when they finish (`Recorder::session`, with the

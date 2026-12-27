@@ -1,5 +1,7 @@
 #include "auto_views.hpp"
 #include "bit_kit.hpp"
+#include "cheats.hpp"
+#include "host_options.hpp"
 
 // Phase 4.15d: the cheat codes the game accepts while the pad's buttons are held (0x004af660, 0x004af6b0): the held buttons choose a pair of seed words, which are mixed into a 64-bit rolling
 // hash the way the typed code's letters were; the hash that results is compared with the hash of each code. The routine sits at the end of shatter.cpp in the executable. The career, the skater and the
@@ -81,6 +83,9 @@ Word BitKit::cheat_code(Word flag) {
         return 0;
     }
     cheat_hash(first, second);
+    if (host_options().cheats_off) {   // not retail: Arcade Mode and the launcher's Split Screen
+        return 0;
+    }
     const Word a = global_word(m_, kHashA);
     const auto toggle = [&](Word id, Word on) { engine(kToggleCheat, {id, on}); };
     const auto flip = [&](Word address) { set_word_at(m_, address, word_at(m_, address) ^ 1); };
@@ -91,6 +96,11 @@ Word BitKit::cheat_code(Word flag) {
             engine(kFatten, {global_word(m_, kPlayer1), amount, 0, 0});
         }
     };
+    const auto used = [&](cheats::Id id) {   // not retail: the host marks the run
+        if (host_options().cheat_used != nullptr) {
+            host_options().cheat_used(static_cast<int>(id), flag != 0);
+        }
+    };
     const auto second_is = [&](Word value) { return global_word(m_, kHashB) == value; };
     switch (a) {
     case 0x6dc02d1e: toggle(10, 0); return 1;
@@ -99,6 +109,7 @@ Word BitKit::cheat_code(Word flag) {
             return 1;
         }
         fatten(0x96);
+        used(cheats::Id::Fatter);
         return 1;
     case 0x2ab86343: {
         if (!second_is(0xe94e5fa1) || global_word(m_, kGameMode) != 1) {
@@ -106,6 +117,7 @@ Word BitKit::cheat_code(Word flag) {
         }
         const Word slot = engine_value(kSelectSlot, {0});
         engine(kClearGame, {slot});
+        used(cheats::Id::CareerSkater);
         return 1;
     }
     case 0x17b941b1: mode(7); return 1;
@@ -114,6 +126,7 @@ Word BitKit::cheat_code(Word flag) {
         const Word record = engine_value(kFindTrickConfig, {character});
         set_word_at(m_, record + 4, word_at(m_, record + 4) + 5000);
         set_word_at(m_, record + 8, word_at(m_, record + 8) + 5000);
+        used(cheats::Id::Cash);
         return 1;
     }
     case 0x0e2b0dc3: toggle(0xd, 0); return 1;
@@ -132,6 +145,7 @@ Word BitKit::cheat_code(Word flag) {
                 set_word_at(m_, record, word_at(m_, record) & 0xffffffef);
             }
         }
+        used(cheats::Id::AllSkaters);
         return 1;
     case 0x31e3487b: toggle(0xc, 0); return 1;
     case 0x5df28f1e:
@@ -150,6 +164,7 @@ Word BitKit::cheat_code(Word flag) {
         set_global_word(m_, kSecondaryState, 1);
         set_word_at(m_, global_word(m_, kPlayer0) + 0x16c, 100000);
         set_word_at(m_, global_word(m_, kPlayer0) + 0x2858, 0);
+        used(cheats::Id::EndRun);
         return 1;
     case 0x5b445bb0: mode(5); return 1;
     case 0x46f27698: toggle(6, 0); return 1;
@@ -187,6 +202,7 @@ Word BitKit::cheat_code(Word flag) {
     case 0xa8a606ad:
         if (second_is(0x8786ef73)) {
             engine(kClearGameWithEveryone);
+            used(cheats::Id::CareerEveryone);
             return 1;
         }
         return 1;
@@ -195,6 +211,7 @@ Word BitKit::cheat_code(Word flag) {
             return 1;
         }
         fatten(0x43);
+        used(cheats::Id::Thinner);
         return 1;
     case 0xc0998c91: toggle(4, flag != 0); return 1;
     case 0xab93b12c: mode(9); return 1;
@@ -205,6 +222,7 @@ Word BitKit::cheat_code(Word flag) {
         for (Word k = 0; k < 0x21; ++k) {
             set_word_at(m_, kGapBits + 4 * k, 0xffffffff);
         }
+        used(cheats::Id::AllGaps);
         return 1;
     case 0xd7dda9e0:
         if (second_is(0x8f37160d)) {

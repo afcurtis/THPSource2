@@ -19,6 +19,7 @@
 #include "career_store.hpp"
 #include "standalone_moves.hpp"
 #include "standalone_new_skaters.hpp"
+#include "standalone_cheats.hpp"
 #include "standalone_options.hpp"
 #include "score_recorder.hpp"
 #include "standalone_scores.hpp"
@@ -686,7 +687,7 @@ bool frame(std::uint32_t skater) {
     if (!g.career.in_play() || retail<std::uint32_t>(kStatus) != 0) {
         return true;
     }
-    g.cheat = g.cheat || scores_cheat_on();
+    g.cheat = g.cheat || cheats_stop_scores();
     const std::int32_t now = retail<std::int32_t>(kAnimationClock);
     if (g.fresh) {
         g.fresh = false;
@@ -1323,7 +1324,7 @@ void thps4_run_begins() {
     static bool told = false;
     g.old_import = g.has_icons && !level_set_thps4_goals().disc_tricks && !std::exchange(told, true);
     g.skater = loaded_skater();
-    g.cheat = scores_cheat_on();
+    g.cheat = cheats_stop_scores();
     const c4::Progress& progress = saved().of(g.skater);
     const c4::Level& stored = progress.level(g.level);
     const auto lent = [](const char* name, std::uint32_t own) {

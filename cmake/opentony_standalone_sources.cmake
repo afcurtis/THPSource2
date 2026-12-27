@@ -41,6 +41,7 @@ set(OPENTONY_STANDALONE_SOURCES
     "${_kits}/xa_source.cpp"                        # the imported PSX songs (docs/PSX_ASSETS.md) for the music seam
     "${_kits}/standalone_options.cpp"               # the player's options (docs/LAUNCHER.md): the display, fog, colour, controller options
     "${_kits}/standalone_scores.cpp"                # the score file (docs/LAUNCHER.md, "Scores"): every finished run appended to OT_SCORES_FILE
+    "${_kits}/standalone_cheats.cpp"                # which cheats are on, none in Arcade and the Split Screen, the banner (runtime/cheats.hpp)
     "${_kits}/standalone_stats.cpp"                 # the stats file (docs/LAUNCHER.md, "Stats"): every visit to a level appended to OT_STATS_FILE
     "${_kits}/standalone_trophies.cpp"              # the trophies earned in play (plans trophies.md): logged to OT_TROPHIES, queued for the card
     "${_kits}/standalone_challenge.cpp"             # the quick start's Goals Speed Run and Competition Session (docs/LAUNCHER.md, "Quick start")

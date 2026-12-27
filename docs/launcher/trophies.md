@@ -28,9 +28,9 @@ A new game is a new `Set`; it must not change the count of one already there.
 unchanged: the visit in play. Never `add` a visit still open: sums would count twice.
 
 - **What counts:** single player visits, any game's moves, any skater where the rule names none. Not the custom park, replays, demos or Split Screen.
-- **Cheats:** a visit with a cheat on counts for nothing from the moment it is on; what was earned before in that visit stays. Max stats is no cheat. The saves do not know about cheats, so `build_world` takes a goal
+- **Cheats:** a visit with a cheat on counts for nothing from the moment it is on; what was earned before in that visit stays. Max stats is no cheat (the rule: `runtime/cheats.hpp` `stops_scores`). The saves do not know about cheats, so `build_world` takes a goal
   out of `arcade_career.tsv` or a `*.SAV` when `stats.tsv` shows that skater got it on that level in a cheat visit and in no clean one. A career file marked `# cheats checked`
-  is trusted whole: Arcade keeps nothing got with a cheat on since 2026-12-24 (docs/ARCADE_MODE.md "Cheats"). Left open: with `stats.tsv` deleted a `*.SAV`'s cheated goal counts again, and a gap a `*.SAV` holds from a cheat visit counts.
+  is trusted whole: Arcade keeps nothing got with a cheat on since 2026-12-24 (docs/ARCADE_MODE.md "Cheats"). Left open: with `stats.tsv` deleted a `*.SAV`'s cheated goal counts again, and a gap a `*.SAV` holds from a cheat visit counts; so do the goals and gaps that the codes "Finish career", "Finish every career" and "All gaps" put into a career that is then saved.
 - **An imported set is there** only with its gaps and its goals (`Import::there`: `gaps.bin` with `goals.bin`, or `goals4.bin`). Otherwise nothing mentions it; its log lines stay.
 - **THPS4:** gap ids below 1000 (the goals' own) and `0x1000` kinds (spine transfers) are not counted (`stats::counted_gap_level`). HORSE and contests go by the goal's type, not its row; a pro's own goal has `skater >= 0`.
 
@@ -60,6 +60,8 @@ those complete; the launcher does it in `load_trophies` (at the start, before an
 - **Its look (2026-12-25, THPS2 of 2000):** a square see-through panel, the grade's cup at 26 x 26 pixels without its emblem (`low_cup`; the page's `trophy_art.hpp` is not touched), a name too long for a line on two.
   The letters are NEW GAP!'s (`trophy_card_font.hpp`): INGAME1.FNT from PANEL.PRE, else the loose file, handed over by `ot_standalone_trophy_font` when the first trophy waits; each glyph's `<key>.png`
   from the texture pack's folders (Vector fonts, Upscaled textures) in its place; `OT_HUD_FILTER=sharp` keeps whole texels. No such file: the game's messages say it (`message_in_play`).
+- **The cheats' banner** (`OT_CHEAT_BANNER=1`, every launch; 2026-12-27) is a card of the same queue, after the trophies waiting, with no cup and no chime: `cheat_banner.hpp` (when, the words), `standalone_cheats.cpp`
+  (`ot_standalone_cheat_banner_*`). It comes with the trophy cards switched off too, not with `OT_HIDE_HUD`. `scripts/play/qs/cheats.py`.
 - **The chime**: `trophy_chime.hpp`, made at the start, played by `audio_chime` as a host's sound at the game's effects volume: no voice of the game's is cut.
 - Settings: `docs/launcher/settings.md` ("Trophies earned in play", "Trophy card and chime", "Trophies looked at").
 

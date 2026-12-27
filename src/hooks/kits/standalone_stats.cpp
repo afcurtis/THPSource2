@@ -4,6 +4,7 @@
 #include "standalone_stats.hpp"
 
 #include "standalone_new_skaters.hpp"
+#include "standalone_cheats.hpp"
 #include "standalone_options.hpp"  // speed_run_cash_taken: a speed run's cash, given back to the record, still counts here
 #include "standalone_moves.hpp"
 #include "standalone_gaps.hpp"
@@ -58,7 +59,6 @@ constexpr std::uint32_t kPause2 = 0x0056a8e0;
 constexpr std::uint32_t kSimulationTime = 0x0056e320;
 constexpr std::uint32_t kLevel = 0x0056a898;
 constexpr std::uint32_t kCustomPark = 0x005614c4;      // byte
-constexpr std::uint32_t kCheats = 0x0056a374;          // 17 entries of 4 bytes
 
 constexpr std::uint32_t kSkaterCharacter = 0x2cc0;
 constexpr std::uint32_t kSkaterLanded = 0x172;
@@ -370,14 +370,6 @@ void install() {
     log_line("options: stats: " + std::string(reinterpret_cast<const char*>(std::filesystem::path(file).u8string().c_str())) + " (visits to a level are appended)");
 }
 
-bool cheat_on_now() {
-    std::uint8_t table[4 * scores::kCheatCount];
-    for (std::uint32_t k = 0; k < sizeof table; ++k) {
-        table[k] = retail<std::uint8_t>(kCheats + k);
-    }
-    return scores::cheat_on(table);
-}
-
 // the player's address is trusted only inside the game's image and heap, with the whole object before the arena's top
 bool plausible_object(std::uint32_t address) { return address >= 0x00400000u && address < 0x7ff00000u - kSkaterReach; }
 
@@ -488,7 +480,7 @@ void stats_each_poll() {
         // THPS1's levels in the THPS1 set (plans thps1.md T3), THPS3's and THPS4's in theirs (THPS3+4.md L5b): their own ids in the stats and score files
         s.level = opentony::scores::set_level(runtime::host_options().level_set, s.level);
     }
-    s.cheat = cheat_on_now();
+    s.cheat = cheats_stop_scores();
     const std::string rules = moves_tag(s.level);
     s.rules = rules.empty() ? 0 : rules.back() - '0';
     if (statscol::in_level_loop(s) && plausible_object(s.player)) {   // the player is followed only while the loop runs

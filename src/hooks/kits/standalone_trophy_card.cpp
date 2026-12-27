@@ -6,6 +6,7 @@
 // without the font file the runtime shows the trophies as messages instead.
 //
 //   OT_TROPHIES, OT_TROPHY_POPUPS=1, OT_HIDE_HUD   on, and not hidden with the HUD
+//   OT_CHEAT_BANNER=1                              the cheats' banner comes the same way (standalone_cheats.cpp), with the trophies' cards on or off
 //   OT_HUD_SCALE, OT_HUD_MARGIN                    the card's size and its distance from the edges follow the HUD's
 //   OT_HUD_FILTER=sharp                            whole texels, as the HUD's
 //   OT_TROPHY_FONT=none                            (tests) as if the font file were not there
@@ -126,6 +127,8 @@ int(__cdecl* g_held)() = nullptr;
 void(__cdecl* g_chime)(int) = nullptr;
 void(__cdecl* g_as_messages)() = nullptr;
 int(__cdecl* g_font)(const std::uint8_t**) = nullptr;
+int(__cdecl* g_banner_due)() = nullptr;                      // the cheats' banner; null without it
+void(__cdecl* g_banner_take)(char*, char*, int) = nullptr;
 bool g_started = false;                 // the worker has the font
 
 float g_hud_scale = 1.0f;
@@ -136,6 +139,15 @@ std::uint32_t g_asked = 0;              // the last picture asked for
 std::uint32_t g_serial = 0;             // the one in g_picture
 
 int g_in_a_row = 0;
+bool banner_due() { return g_banner_due != nullptr && g_banner_due() != 0; }
+cards::Card banner_card() {
+    char names[256] = "", note[256] = "";
+    g_banner_take(names, note, sizeof names);
+    cards::Card card;
+    card.cheats = names;
+    card.note = note;
+    return card;
+}
 std::optional<cards::Card> g_card;      // the one up, or being drawn
 std::unique_ptr<cards::Picture> g_picture;
 cards::Clock g_clock;
@@ -212,8 +224,13 @@ void start_worker() {
 
 void start(HMODULE kits, bool frame_counter, const std::string& pack) {
     const auto text = [](const char* name) { const char* value = std::getenv(name); return std::string(value != nullptr ? value : ""); };
-    if (text("OT_TROPHIES").empty() || text("OT_TROPHY_POPUPS") != "1" || (!text("OT_HIDE_HUD").empty() && text("OT_HIDE_HUD") != "0")) {
+    const bool banner = text("OT_CHEAT_BANNER") == "1";
+    if (((text("OT_TROPHIES").empty() || text("OT_TROPHY_POPUPS") != "1") && !banner) || (!text("OT_HIDE_HUD").empty() && text("OT_HIDE_HUD") != "0")) {
         return;
+    }
+    if (banner) {
+        g_banner_take = reinterpret_cast<decltype(g_banner_take)>(GetProcAddress(kits, "ot_standalone_cheat_banner_take"));
+        g_banner_due = g_banner_take != nullptr ? reinterpret_cast<decltype(g_banner_due)>(GetProcAddress(kits, "ot_standalone_cheat_banner_due")) : nullptr;
     }
     g_waiting = reinterpret_cast<decltype(g_waiting)>(GetProcAddress(kits, "ot_standalone_trophies_waiting"));
     g_take = reinterpret_cast<decltype(g_take)>(GetProcAddress(kits, "ot_standalone_trophy_take"));
@@ -250,7 +267,7 @@ void on_present() {
     const auto now = std::chrono::steady_clock::now();
     const double passed = std::chrono::duration<double>(now - std::exchange(g_last, now)).count();
     if (!g_started) {
-        if (g_waiting() == 0 || g_held() != 0) {
+        if ((g_waiting() == 0 && !banner_due()) || g_held() != 0) {
             return;
         }
         start_worker();
@@ -263,7 +280,7 @@ void on_present() {
         }
         return;
     }
-    if (!g_card && g_waiting() == 0) {
+    if (!g_card && g_waiting() == 0 && !banner_due()) {
         g_in_a_row = 0;
         return;
     }
@@ -277,7 +294,7 @@ void on_present() {
         if (held) {
             return;
         }
-        g_card = cards::next_card(g_take, g_waiting, g_in_a_row);
+        g_card = cards::next_of(g_take, g_waiting, banner_due, banner_card, g_in_a_row);
         if (g_card) {
             g_shown_height = height;
             ask_picture(width, height);
@@ -290,7 +307,7 @@ void on_present() {
             g_clock.start();
             g_chimed = false;
             g_shot = g_shots.empty() ? kShotCount : 0;
-            std::printf("video: trophy card %s: %s (%s), %d x %d\n", opentony::trophies::kRows[static_cast<std::size_t>(g_card->trophy)].id, g_card->title().c_str(), g_card->foot().c_str(),
+            std::printf("video: trophy card %s: %s (%s), %d x %d\n", g_card->banner() ? "cheats" : opentony::trophies::kRows[static_cast<std::size_t>(g_card->trophy)].id, g_card->title().c_str(), g_card->foot().c_str(),
                         g_picture->width, g_picture->height);
             std::fflush(stdout);
         }
@@ -312,7 +329,9 @@ void on_present() {
     }
     if (!g_chimed) {
         g_chimed = true;
-        g_chime(g_card->big() ? 1 : 0);
+        if (!g_card->banner()) {
+            g_chime(g_card->big() ? 1 : 0);
+        }
     }
     const float unit = static_cast<float>(height) / 480.0f;
     const int panel = g_picture->width;

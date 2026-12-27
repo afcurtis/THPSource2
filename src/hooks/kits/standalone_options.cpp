@@ -2,6 +2,7 @@
 #include "dreamcast_files.hpp"
 #include "standalone_music.hpp"
 #include "standalone_options.hpp"
+#include "standalone_cheats.hpp"
 #include "standalone_scores.hpp"
 #include "standalone_trick_list.hpp"
 #include "standalone_stats.hpp"
@@ -670,6 +671,7 @@ void read_options() {
     if (runtime::host_options().arcade || o.quick_level >= 0) {   // not Classic Mode; the launcher sends OT_MOVES with Arcade and the Split Screen only
         moves_install();   // before Arcade's settings, whose file has the choice too
     }
+    runtime::host_options().cheats_off = runtime::host_options().arcade || (o.quick_level >= 0 && split_options().active);   // cheats belong to Classic Mode
     if (runtime::host_options().arcade) {
         arcade_settings_boot(o);
     }
@@ -1376,6 +1378,7 @@ void options_each_poll() {
         retail<std::uint32_t>(kTrickTipsImage) = retail<std::uint32_t>(kTrickTipsOption);
     }
     moves_each_poll();    // the moves in play (standalone_moves.cpp): nothing in Classic Mode
+    cheats_each_poll();   // the cheats on now, none in Arcade and the Split Screen, and their banner (standalone_cheats.cpp); before the scores and stats, which ask
     scores_each_poll();   // the score file (standalone_scores.cpp): nothing without OT_SCORES_FILE
     split_each_poll();    // the Split Screen's new modes and its rounds (standalone_split.cpp): nothing without OT_SPLIT_SCREEN
     gap_attack_each_poll();   // Arcade's GAP ATTACK (standalone_gaps.cpp): nothing in the other modes; before the stats, which take its points

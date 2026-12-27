@@ -22,6 +22,7 @@ struct Picture {
 
 // In units of a 480 line picture
 inline constexpr float kPanelHeight = 50.0f, kNameLine = 14.0f, kNarrowest = 170.0f, kWidest = 290.0f, kClock = 55.0f, kTextFrom = 52.0f, kTextTo = 9.0f;
+inline constexpr float kBannerFrom = 11.0f, kFootLine = 13.0f;   // the cheats' banner has no cup, and no last line while scores count
 inline constexpr float kHeadSize = 0.47f, kNameSize = 0.56f, kFootSize = 0.43f;   // of the letters: NEW GAP! is 0.69, the gap's name 0.56
 
 // The widest a card may be (in its own units) in a picture so wide, `hud` the HUD's size and `side` its distance from the edge: on 4:3 a long name would reach the game's clock,
@@ -75,7 +76,7 @@ inline Texels low_cup(art::Picture cup) {
 // `scale`: pixels a unit; `most`: the widest it may be, in units
 inline Picture card_picture(const Card& card, float scale, float most, const GameFont& font) {
     const std::string head = card.head(), foot = card.foot();
-    const float room = most - kTextFrom - kTextTo;
+    const float from = card.banner() ? kBannerFrom : kTextFrom, room = most - from - kTextTo;
     const std::vector<std::string> name = name_lines(font, card.title(), room);
     // a line still too long is drawn smaller
     const auto fitted = [&](const std::string& text, float size) { return std::min(size, size * room / std::max(font.width(text, size, 1.0f), 1.0f)); };
@@ -88,10 +89,11 @@ inline Picture card_picture(const Card& card, float scale, float most, const Gam
     }
     const float head_size = fitted(head, kHeadSize), foot_size = fitted(foot, kFootSize);
     text = std::max({text, font.width(head, head_size, 1.0f), font.width(foot, foot_size, 1.0f)});
-    const float width = std::clamp(text + kTextFrom + kTextTo, kNarrowest, most), height = kPanelHeight + kNameLine * static_cast<float>(name.size() - 1);
+    const float width = std::clamp(text + from + kTextTo, kNarrowest, most),
+                height = kPanelHeight + kNameLine * static_cast<float>(name.size() - 1) - (foot.empty() ? kFootLine : 0.0f);
 
     Canvas canvas(static_cast<int>(std::lround(width * scale)), static_cast<int>(std::lround(height * scale)));
-    const art::Colour grade = art::colour(card.grade());
+    const art::Colour grade = card.banner() ? art::detail::rgb(255, 120, 60) : art::colour(card.grade());
     const int edge = std::max(1, static_cast<int>(std::lround(1.3f * scale)));
     for (int y = 0; y < canvas.height; ++y) {
         for (int x = 0; x < canvas.width; ++x) {
@@ -100,9 +102,11 @@ inline Picture card_picture(const Card& card, float scale, float most, const Gam
         }
     }
     const float side = 40.0f * scale, cup_x = std::round(6.0f * scale), cup_y = std::round((height - 40.0f) * 0.5f * scale);
-    stamp(canvas, low_cup(art::cup(card.grade(), std::nullopt, kCupSide)), static_cast<float>(kCupSide), static_cast<float>(kCupSide), cup_x, cup_y, cup_x + side, cup_y + side, true,
-          [](art::Colour c) { return c; });
-    const float x = kTextFrom * scale;
+    if (!card.banner()) {
+        stamp(canvas, low_cup(art::cup(card.grade(), std::nullopt, kCupSide)), static_cast<float>(kCupSide), static_cast<float>(kCupSide), cup_x, cup_y, cup_x + side, cup_y + side, true,
+              [](art::Colour c) { return c; });
+    }
+    const float x = from * scale;
     constexpr art::Colour kGold = art::detail::rgb(255, 236, 114), kWhite = art::detail::rgb(255, 255, 255);   // NEW GAP!'s as it is on the screen, and the gap's name
     font.draw(canvas, x, 16.5f * scale, head, head_size, scale, kGold);
     float line = 31.0f;

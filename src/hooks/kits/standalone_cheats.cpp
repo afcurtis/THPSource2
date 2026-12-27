@@ -1,0 +1,159 @@
+// The cheats in play (plans Cheats.md M1; the table and the rules: runtime/cheats.hpp): which are on now, for the scores, the stats, the trophies and the careers; none in
+// Arcade Mode and the launcher's Split Screen, whatever a save or an earlier screen left (host_options.hpp cheats_off); and the "CHEATS ACTIVE" banner, which the video DLL
+// draws as it does a trophy's card (standalone_trophy_card.cpp), so never over one and never in F8's pictures.
+//
+//   OT_CHEAT_BANNER=1   the banner (the launcher always sets it); not with OT_HIDE_HUD
+#include "standalone_cheats.hpp"
+
+#include "cheat_banner.hpp"
+#include "kit_bridge.hpp"
+#include "standalone_options.hpp"
+#include "standalone_stats.hpp"      // message_in_play
+#include "standalone_trophies.hpp"
+
+#include "../../runtime/host_options.hpp"
+#include "guest_arena.hpp"
+
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include "win32_posix.h"
+#endif
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+
+namespace opentony::kitdll {
+
+namespace {
+
+template <typename T>
+volatile T& retail(std::uint32_t address) {
+    return *arena::host<volatile T>(address);
+}
+
+constexpr std::uint32_t kLoopExit = 0x0056a8d0;   // 0 while a level runs, 7 while one loads
+constexpr std::uint32_t kPlayerOne = 0x0056a858;
+constexpr std::uint32_t kStatus = 0x00561bfc;     // GStatus: 0 playing, 1 the pause menu
+constexpr std::uint32_t kDemo = 0x00561990;       // byte
+constexpr std::uint32_t kReplay = 0x0056e5d8;     // 2: one is shown
+
+// the words Career::set_cheat and the level's launch keep for a list cheat (Stud's is kStatsWord, a cheat's own)
+constexpr std::uint32_t kKept[] = {0x0056a8ec, 0x0056a890, 0x0056db8c, 0x0056a88c};
+
+cheatbanner::Banner g_banner;
+std::uint64_t g_used = 0;   // the one-time ones used in this visit to a level
+bool g_run_over = false;    // after an "End run": its menus were seen, so the next play is a run of its own
+std::uint64_t g_said = 0;
+
+void say(const std::string& line) {
+    std::printf("cheats: %s\n", line.c_str());
+    std::fflush(stdout);
+}
+
+void used(int id, bool in_level) {
+    const cheats::Cheat& cheat = cheats::kCheats[static_cast<std::size_t>(id)];
+    say(std::string("used: ") + cheat.name);
+    if (in_level) {   // (on the main menu there is no run for it to spoil)
+        g_used |= cheats::bit(cheat.id);
+        g_run_over = false;
+    }
+}
+
+void switch_all_off() {
+    const cheats::State state = cheats_state();
+    std::string off;
+    for (const cheats::Cheat& cheat : cheats::kCheats) {
+        if (!cheats::is_on(state, cheat.id)) {
+            continue;
+        }
+        off += (off.empty() ? "" : ", ") + std::string(cheat.name);
+        if (const int at = cheats::list_index(cheat.id); at >= 0) {
+            retail<std::uint8_t>(cheats::kList + 4 * static_cast<std::uint32_t>(at) + 2) = cheat.kind == cheats::Kind::Weight ? 100 : 0;
+        }
+        cheats::set_word(cheat.id, 0, [](std::uint32_t address, std::uint32_t v) { retail<std::uint32_t>(address) = v; });
+    }
+    for (const std::uint32_t address : kKept) {
+        if (retail<std::uint32_t>(address) != 0) {
+            retail<std::uint32_t>(address) = 0;
+        }
+    }
+    if (static bool said = false; !off.empty() && !said) {
+        said = true;
+        say("none outside Classic Mode, switched off: " + off);
+    }
+}
+
+bool banner_wanted() {
+    static const bool wanted = [] {
+        const auto on = [](const char* name) { const char* value = std::getenv(name); return value != nullptr && *value != '\0' && std::strcmp(value, "0") != 0; };
+        return on("OT_CHEAT_BANNER") && !on("OT_HIDE_HUD");
+    }();
+    return wanted && !runtime::host_options().cheats_off;
+}
+
+void copy(const std::string& text, char* out, int size) {
+    std::snprintf(out, static_cast<std::size_t>(size), "%s", text.c_str());
+}
+
+}  // namespace
+
+cheats::State cheats_state() {
+    return cheats::read_state([](std::uint32_t address) -> std::uint32_t { return retail<std::uint8_t>(address); },
+                              [](std::uint32_t address) -> std::uint32_t { return retail<std::uint32_t>(address); }, game_options().unlock_levels);
+}
+
+std::uint64_t cheats_on() { return runtime::host_options().cheats_off ? 0 : cheats::on_now(cheats_state()) | g_used; }
+
+bool cheats_stop_scores() { return cheats::stops_scores(cheats_state(), cheats_on()); }
+
+void cheats_assume(std::uint64_t on) { g_banner.assume(on); }
+
+void cheats_each_poll() {
+    if (runtime::host_options().cheats_off) {
+        switch_all_off();
+        return;
+    }
+    runtime::host_options().cheat_used = used;
+    const std::uint32_t loop = retail<std::uint32_t>(kLoopExit), status = retail<std::uint32_t>(kStatus);
+    if (loop == 7) {
+        g_used = 0;
+    } else if (status > 1) {
+        g_run_over = true;
+    } else if (status == 0 && g_run_over) {
+        g_used &= ~cheats::bit(cheats::Id::EndRun);
+    }
+    const std::uint64_t on = cheats_on();
+    if (on != g_said) {
+        g_said = on;
+        const cheatbanner::Text text = cheatbanner::text_of(cheats_state(), on);
+        say(on == 0 ? "none on" : "on: " + text.names + (text.note.empty() ? "" : " (nothing counts)"));
+    }
+    if (!banner_wanted()) {
+        return;
+    }
+    g_banner.poll(on, loop == 0 && status == 0 && retail<std::uint32_t>(kPlayerOne) != 0 && retail<std::uint8_t>(kDemo) == 0 && retail<std::uint32_t>(kReplay) != 2);
+    if (g_banner.due() && trophies_as_messages() && trophies_waiting() == 0 && message_in_play_possible()) {   // no letters for the card
+        const cheatbanner::Text text = cheatbanner::text_of(cheats_state(), on);
+        message_in_play(cheatbanner::kHead, text.names + (text.note.empty() ? "" : ". " + text.note));
+        g_banner.shown();
+    }
+}
+
+}  // namespace opentony::kitdll
+
+// For the card (standalone_trophy_card.cpp in the video DLL), on the thread that polls the input, as the trophies' exports
+extern "C" __declspec(dllexport) int __cdecl ot_standalone_cheat_banner_due() {
+    using namespace opentony::kitdll;
+    return g_banner.due() && !trophies_as_messages() ? 1 : 0;
+}
+// its two lines, the second empty while scores count; it is not due any more
+extern "C" __declspec(dllexport) void __cdecl ot_standalone_cheat_banner_take(char* names, char* note, int size) {
+    using namespace opentony::kitdll;
+    const cheatbanner::Text text = cheatbanner::text_of(cheats_state(), cheats_on());
+    copy(text.names, names, size);
+    copy(text.note, note, size);
+    g_banner.shown();
+}

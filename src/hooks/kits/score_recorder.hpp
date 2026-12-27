@@ -2,7 +2,7 @@
 // memory: standalone_scores.cpp reads the game's words and feeds them in (the hooks of runtime/score_hooks.hpp and one call a poll), opentony_score_recorder_test
 // drives it with made-up values.
 //
-// A run is written when it finished in mode 1 or 3 (the hook only reports those), with one player, a score above 0, and no cheat on at any poll in a level since the
+// A run is written when it finished in mode 1 or 3 (the hook only reports those), with one player, a score above 0, and no cheat on (runtime/cheats.hpp stops_scores) at any poll in a level since the
 // previous run ended. A run that placed in the level's table of eight is held until the entry screen's accept, so the file has the letters the player chose; it is
 // written with the letters the entry started from if the entry is left any other way: the place reset without an accept, the next run ending, the program ending.
 // A crash loses at most that one held run.
@@ -24,25 +24,8 @@ namespace opentony::kitdll::scores {
 
 namespace sc = opentony::scores;
 
-constexpr int kCheatCount = 17;
 constexpr std::uint32_t kStatusPlaying = 0;   // GStatus (0x00561bfc): playing
 constexpr std::uint32_t kStatusPause = 1;     // the pause menu, where cheat codes are typed
-
-// The cheat list (0x0056a374, 17 entries of 4 bytes: unlocked, the character that earned it, the value at +2), as H2 read it: entries 0-2 unlock skaters and have no
-// on/off; 3-6 and 9-16 are on when +2 is not 0; 8 (Weight) is a value, 100 normal (a new career's reset writes 100; 0 is a table not yet set up); 7 is STUD (stats at
-// 10), allowed on the board.
-inline bool cheat_on(const std::uint8_t* table) {
-    for (int k = 3; k < kCheatCount; ++k) {
-        const std::uint8_t value = table[4 * k + 2];
-        if (k == 7) {
-            continue;
-        }
-        if (k == 8 ? value != 100 && value != 0 : value != 0) {
-            return true;
-        }
-    }
-    return false;
-}
 
 struct RunEnd {
     std::uint32_t mode = 0;      // 1 career, 3 single session

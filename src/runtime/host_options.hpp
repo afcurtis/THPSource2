@@ -24,6 +24,11 @@ struct HostOptions {
     // (LevelGen::zone_room), and the editor's budget bar and its warning are not drawn (LevelEditor::ui_draw, refresh_budget). The rest of the extended
     // editor (its own park format, sizes) is park_extended.hpp.
     bool park_unlimited = false;
+    // Cheats belong to Classic Mode (docs/plans Cheats.md; set for Arcade Mode and the launcher's Split Screen): no pause code does anything (BitKit::cheat_code) and every
+    // cheat reads as off (Career::get_cheat); the host puts what a save or an earlier screen left back to off at every poll (kits' standalone_cheats.cpp)
+    bool cheats_off = false;
+    // A one-time cheat's code was accepted (cheats.hpp: the Id's number), and whether in the pause menu: it has no state to see it by, and the run it was used in does not count
+    void (*cheat_used)(int id, bool in_level) = nullptr;
     bool unlock_movies = false;   // the movie list (OptionsScreen::movie_unlocked) offers every movie that exists, not only those the career has earned
     bool disable_controls = false;   // Options > Player and Display controls (the pad and key mapping screens) are greyed and answer with the error sound: the player's launcher has its own
     // The main menu wheel's Multiplayer entry (row 0, answer 0x27, the network lobby) is dimmed and answers with the error sound: retail's own state for it with no second

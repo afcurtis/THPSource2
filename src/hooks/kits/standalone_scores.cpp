@@ -16,6 +16,7 @@
 #include "../../runtime/score_hooks.hpp"
 #include "guest_arena.hpp"
 #include "standalone_new_skaters.hpp"
+#include "standalone_cheats.hpp"
 #include "standalone_options.hpp"
 
 #ifdef _WIN32
@@ -47,7 +48,6 @@ volatile T& retail(std::uint32_t address) {
 
 constexpr std::uint32_t kStatus = 0x00561bfc;          // GStatus, the in-level front end's screen
 constexpr std::uint32_t kPlace = 0x0052bf34;           // the place the last run went into, -1 none (the entry screen edits that row)
-constexpr std::uint32_t kCheats = 0x0056a374;          // 17 entries of 4 bytes
 constexpr std::uint32_t kPlayers = 0x00533f3c;         // the number of players
 constexpr std::uint32_t kSecondPlayer = 0x0056a85c;    // the second player's object, 0 without one
 constexpr std::uint32_t kInitials = 0x0056a408;        // the letters a new table row is given (H1 keeps the launcher's there)
@@ -137,14 +137,6 @@ std::wstring environment_wide(const wchar_t* name) {
     return value;
 }
 
-bool cheat_on_now() {
-    std::uint8_t table[4 * scores::kCheatCount];
-    for (std::uint32_t k = 0; k < sizeof table; ++k) {
-        table[k] = retail<std::uint8_t>(kCheats + k);
-    }
-    return scores::cheat_on(table);
-}
-
 std::string letters_at(std::uint32_t address) {
     std::string text;
     for (std::uint32_t k = 0; k < 3; ++k) {
@@ -183,7 +175,7 @@ void on_run_end(const runtime::scorehooks::RunEnd& run) {
     }
     e.skater = skater_of_row(static_cast<int>(run.skater));
     e.players = retail<std::uint32_t>(kPlayers) == 1 && retail<std::uint32_t>(kSecondPlayer) == 0 ? 1 : 2;
-    e.cheat_on = cheat_on_now();
+    e.cheat_on = cheats_stop_scores();
     e.initials = letters_at(kInitials);
     g_recorder->run_end(e, std::time(nullptr));
 }
@@ -294,7 +286,7 @@ bool unfinished_speed_run_open() {
     in.run.time_ms = result.time_ms;
     in.run.splits = result.splits;
     in.recorded = false;
-    in.cheat = result.cheat || cheat_on_now();
+    in.cheat = result.cheat || cheats_stop_scores();
     in.unfinished = true;
     in.goals_total = total;
     in.mine = trimmed(letters_at(kInitials));
@@ -353,7 +345,7 @@ bool arcade_card_open() {
     in.run = opentony::scores::make_record(opentony::scores::Mode::Combo, level, skater, letters_at(kInitials),
                                            h.best_combo, std::time(nullptr));
     in.run.tricks = static_cast<int>(h.best_combo_tricks);
-    in.cheat = h.cheat || cheat_on_now();
+    in.cheat = h.cheat || cheats_stop_scores();
     in.recorded = h.best_combo > 0 && !in.cheat;
     in.mine = trimmed(letters_at(kInitials));
     in.highlights = h;
@@ -473,7 +465,7 @@ void scores_each_poll() {
     if (g_recorder) {
         const std::uint32_t status = retail<std::uint32_t>(kStatus);
         const std::int32_t place = static_cast<std::int32_t>(retail<std::uint32_t>(kPlace));
-        g_recorder->poll(status, place, cheat_on_now());
+        g_recorder->poll(status, place, cheats_stop_scores());
         fill_tables(status, place);
     }
 }
@@ -485,8 +477,6 @@ void scores_shutdown() {
         trophies_flush(false);
     }
 }
-
-bool scores_cheat_on() { return cheat_on_now(); }
 
 void scores_combo(int level, int skater, std::int64_t points, int tricks) {
     if (!g_checked) {
@@ -536,7 +526,7 @@ void scores_session(const SessionResult& result) {
     record.judged = result.judged;
     record.medal = result.medal;
     record.splits = result.splits;
-    const bool cheat = result.cheat || cheat_on_now();
+    const bool cheat = result.cheat || cheats_stop_scores();
     if (result.in_run) {
         g_recorder->contest(record, cheat);
     } else {

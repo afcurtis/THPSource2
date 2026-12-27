@@ -782,6 +782,9 @@ std::uint8_t Career::cheat_state(int cheat) { return byte_at(m_, kCheats + stati
 
 std::uint8_t Career::get_cheat(int cheat) {
     s_.check(cheat >= 0 && cheat <= 0x10, kMsgCheatRange);
+    if (host_options().cheats_off) {   // not retail: Arcade Mode and the launcher's Split Screen
+        return cheat != 8 ? 0 : 100;
+    }
     if (s_.query("pack_new_free") == 0 && global_int(m_, kGameMode) != 7) {
         return byte_at(m_, kCheats + static_cast<std::uint32_t>(cheat) * 4 + 2);
     }

@@ -203,6 +203,12 @@ void test_picture() {
     CHECK(two.size() == 2 && two[0] == "Friendly" && two[1] == "Neighbourhood Skater");
     CHECK(tc::name_lines(font, "Oneveryverylongwordwithoutaspace", 100.0f).size() == 1);
 
+    tc::Card banner;   // the cheats': no cup, and lower with nothing to say below
+    banner.cheats = "Moon physics";
+    const int low = tc::card_picture(banner, 2.0f, tc::kWidest, font).height;
+    banner.note = "Scores and trophies are off";
+    CHECK(low == 74 && tc::card_picture(banner, 2.0f, tc::kWidest, font).height == 100);
+
     tc::Card card;
     card.trophy = row("sk.six_figures");
     const tc::Picture p = tc::card_picture(card, 2.25f, tc::kWidest, font);

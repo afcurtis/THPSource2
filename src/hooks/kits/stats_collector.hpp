@@ -73,7 +73,7 @@
 #pragma once
 
 #include "../../launcher/stats.hpp"
-#include "score_recorder.hpp"   // cheat_on: the same rule as the score file's (docs/LAUNCHER.md, "Scores")
+#include "score_recorder.hpp"
 
 #include <algorithm>
 #include <array>

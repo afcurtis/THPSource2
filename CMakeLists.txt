@@ -242,6 +242,13 @@ if(OPENTONY_BUILD_TESTS)
     target_compile_options(opentony_button_prompts_test PRIVATE -Wall -Wextra -Wpedantic)
     ot_add_test(NAME opentony_button_prompts_test COMMAND opentony_button_prompts_test)
 
+    # The cheat table and its banner (docs/plans Cheats.md): each code against its hash, the fair scores rule, what the banner says and when
+    add_executable(opentony_cheats_test src/hooks/kits/cheats_test.cpp)
+    target_include_directories(opentony_cheats_test PRIVATE src)
+    target_compile_features(opentony_cheats_test PRIVATE cxx_std_20)
+    target_compile_options(opentony_cheats_test PRIVATE -Wall -Wextra -Wpedantic)
+    ot_add_test(NAME opentony_cheats_test COMMAND opentony_cheats_test)
+
     # The card and the chime of a trophy earned in play (plans trophies.md T7): which is next, its few seconds, its picture, the sound. --sounds DIR writes the WAVs
     add_executable(opentony_trophy_card_test src/hooks/kits/trophy_card_test.cpp)
     target_include_directories(opentony_trophy_card_test PRIVATE src)

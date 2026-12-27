@@ -18,11 +18,16 @@ struct Card {
     int trophy = -1;                            // its place in kRows; of several, the first of the best grade among them
     int several = 0;                            // 0: that trophy's own card; else a card for so many
     std::array<int, tr::kGradeCount> grades{};  // of several, how many of each
+    std::string cheats, note;                   // the cheats' banner (cheat_banner.hpp) instead: those on, and whether anything counts
+    [[nodiscard]] bool banner() const { return trophy < 0; }
     [[nodiscard]] tr::Grade grade() const { return tr::kRows[static_cast<std::size_t>(trophy)].grade; }
-    [[nodiscard]] bool big() const { return grade() >= tr::Grade::Gold; }   // the bigger chime
-    [[nodiscard]] std::string head() const { return several == 0 ? "TROPHY EARNED" : "TROPHIES EARNED"; }
-    [[nodiscard]] std::string title() const { return several == 0 ? tr::kRows[static_cast<std::size_t>(trophy)].name : "+" + std::to_string(several) + " more trophies"; }
+    [[nodiscard]] bool big() const { return !banner() && grade() >= tr::Grade::Gold; }   // the bigger chime
+    [[nodiscard]] std::string head() const { return banner() ? "CHEATS ACTIVE" : several == 0 ? "TROPHY EARNED" : "TROPHIES EARNED"; }
+    [[nodiscard]] std::string title() const { return banner() ? cheats : several == 0 ? tr::kRows[static_cast<std::size_t>(trophy)].name : "+" + std::to_string(several) + " more trophies"; }
     [[nodiscard]] std::string foot() const {
+        if (banner()) {
+            return note;
+        }
         if (several == 0) {
             return tr::kGradeNames[static_cast<std::size_t>(grade())];
         }
@@ -63,6 +68,15 @@ std::optional<Card> next_card(const Take& take, const Waiting& waiting, int& in_
         card.trophy = grade > card.grade() ? next : card.trophy;
     }
     return card;
+}
+
+// The same with the cheats' banner in the queue, after the trophies: `due()`, `banner()` its card
+template <typename Take, typename Waiting, typename Due, typename Banner>
+std::optional<Card> next_of(const Take& take, const Waiting& waiting, const Due& due, const Banner& banner, int& in_a_row) {
+    if (std::optional<Card> card = next_card(take, waiting, in_a_row)) {
+        return card;
+    }
+    return due() ? std::optional<Card>(banner()) : std::nullopt;
 }
 
 inline constexpr double kSlide = 0.25, kHold = 4.0, kGap = 0.2;   // seconds: in and out each, still, and nothing before the next

@@ -30,6 +30,7 @@
 #include "career_store.hpp"
 #include "score_recorder.hpp"
 #include "standalone_new_skaters.hpp"
+#include "standalone_cheats.hpp"
 #include "standalone_options.hpp"
 #include "standalone_scores.hpp"
 #include "standalone_stats.hpp"   // stats_game_gaps
@@ -242,7 +243,7 @@ void speed_run_poll(std::uint32_t player, std::uint32_t status) {
         r.start = clock;
         say("speed run: Play: the clock starts");
     }
-    if ((status == 0 || status == 1) && scores_cheat_on()) {
+    if ((status == 0 || status == 1) && cheats_stop_scores()) {
         r.cheat = true;
     }
     if (!r.finished) {
@@ -362,7 +363,7 @@ int place_of(std::uint32_t seat, bool settled) {
 
 void competition_poll(Competition& c, int level, std::uint32_t player, std::uint32_t status) {
     const std::uint32_t heat = retail<std::uint8_t>(kCompHeat);
-    if ((status == 0 || status == 1) && scores_cheat_on()) {
+    if ((status == 0 || status == 1) && cheats_stop_scores()) {
         c.cheat = true;
     }
     // OT_COMPETITION_TEST=<score> (a test switch, docs/HOOKS.md): the trick score is held there while a heat is played, where a headless run scores nothing
@@ -524,7 +525,7 @@ int career_id(int row) { return runtime::arcade::level_id(row, runtime::host_opt
 
 void career_poll(std::uint32_t player, std::uint32_t status) {
     CareerRun& c = g_career_run;
-    if ((status == 0 || status == 1) && c.seeded && !c.cheat && scores_cheat_on()) {
+    if ((status == 0 || status == 1) && c.seeded && !c.cheat && cheats_stop_scores()) {
         c.cheat = true;
         say("career: a cheat is on: nothing more of this run is kept");
     }
@@ -916,7 +917,7 @@ void challenge_before_call(std::uint32_t) {
         c.polls = 0;
         c.test_given = false;
         c.seeded = true;
-        c.cheat = scores_cheat_on();
+        c.cheat = cheats_stop_scores();
         say("career: a run starts with " + std::to_string(c.before) + " goals got (goal mask " + std::to_string(stored.goals) + ")");
         return;
     }
