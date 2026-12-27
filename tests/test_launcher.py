@@ -85,13 +85,14 @@ def test_launcher_environment_is_read_by_the_standalone() -> None:
 
 
 def test_debug_mode_switch_reaches_opentony_exe() -> None:
-    """THPSource2's Debug mode sets OPENTONY_DEBUG; opentony.exe reads it, and only then dumps textures and keeps every run."""
+    """THPSource2's Debug mode sets OPENTONY_DEBUG; opentony.exe reads it, and only then dumps textures; every run is listed, and has the light diagnostics without it."""
 
     settings = (ROOT / "src/launcher/thpsource2/core/settings.cpp").read_text()
     assert '"OPENTONY_DEBUG"' in settings and '"DebugMode"' in settings
     assert 'getenv("OPENTONY_DEBUG")' in SOURCE
     assert 'if (debug) {\n        set_default("OT_TEXTURE_DUMP"' in SOURCE.replace("\r\n", "\n")
-    assert "debug ? std::ios::app : std::ios::trunc" in SOURCE
+    assert 'set_default("OT_DIAG", "light")' in SOURCE
+    assert "std::ofstream(where.sessions(), std::ios::app)" in SOURCE
 
 
 def test_launcher_links_and_update_check_agree_with_the_repository() -> None:

@@ -3777,6 +3777,26 @@ private:
         return kept;
     }
 
+    // The folder of a run in Logs\runs, from its line of sessions.txt; empty without one
+    fs::path run_folder(const std::string& line) const {
+        const std::vector<std::string> fields = session_fields(line);
+        const std::string prefix = "folder runs\\";
+        return fields.size() > 3 && fields[3].rfind(prefix, 0) == 0 ? where.runs() / path_from_utf8(fields[3].substr(prefix.size())) : fs::path();
+    }
+
+    // System > Support > Zip last run: the newest run's folder as Logs\reports\<run>.zip, shown in Explorer, however the run ended
+    void zip_last_run() {
+        const fs::path folder = run_folder(last_run);
+        const fs::path zip = where.logs() / "reports" / (folder.filename().string() + ".zip");
+        std::string error;
+        if (!zip_folder(folder, zip, error)) {
+            set_status(error, true);
+            return;
+        }
+        set_status("Report saved: " + utf8_of(zip), false);
+        reveal_in_explorer(zip);
+    }
+
     void note_crash(const std::string& line) {
         crash = Crash{};
         const std::vector<std::string> fields = session_fields(line);
@@ -3784,10 +3804,7 @@ private:
             return;
         }
         crash.active = true;
-        const std::string prefix = "folder runs\\";
-        if (fields[3].rfind(prefix, 0) == 0) {
-            crash.folder = where.runs() / path_from_utf8(fields[3].substr(prefix.size()));
-        }
+        crash.folder = run_folder(line);
         crash.kept = last_mode == kLastModeArcade && progress_kept(crash.folder / "run.txt");
         crash.debug = settings.debug_mode;
         if (!crash.debug) {
@@ -12011,7 +12028,15 @@ private:
             open_in_explorer(where.logs());
         }
         ImGui::SameLine();
-        if (button("Report a problem", "Opens GitHub. First turn on Detailed logging and make it happen again, then attach the newest folder from Logs\\runs.")) {
+        std::error_code run_error;
+        const fs::path last_folder = run_folder(last_run);
+        ImGui::BeginDisabled(last_folder.empty() || !fs::is_directory(last_folder, run_error));
+        if (button("Zip last run", "Zips the last session's logs and shows the file.")) {
+            zip_last_run();
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (button("Report a problem", "Opens GitHub. Attach the file from Zip last run.")) {
             SDL_OpenURL(kIssueUrl);
         }
 

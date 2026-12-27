@@ -630,8 +630,8 @@ int main(int argc, char** argv) {
     set_default("OPENTONY_SAVES_DIR", where.saves().string());
     set_default("OPENTONY_CONFIG_DIR", where.config().string());
     set_default("OPENTONY_MODS", where.mods().string());
-    // debug mode (the launcher's checkbox, OPENTONY_DEBUG): every run is kept and listed, notes.txt gets its lines, and the game dumps its textures and logs the pack census.
-    // Off, only the active session is logged: its folder, the run before it, and the newest few crashed ones (their zips are made by the launcher)
+    // debug mode (the launcher's checkbox, OPENTONY_DEBUG): more runs are kept, and the game dumps its textures, logs the pack census and is profiled.
+    // Off, a run still has the compact diagnostics (OT_DIAG=light: what a player's report of a slow or stuttering game needs)
     const char* debug_env = std::getenv("OPENTONY_DEBUG");
     const bool debug = debug_env != nullptr && *debug_env != '\0' && std::string(debug_env) != "0";
     if (debug) {
@@ -639,6 +639,11 @@ int main(int argc, char** argv) {
         set_default("OT_TEXTURE_PACK_LOG", "1");   // run.txt: which textures a pack replaced and which it missed
         set_default("OT_DIAG", "1");   // run.txt: the frame times by scene, slow frames, scene summaries, driver messages; profile.txt (docs/LAUNCHER.md, "Diagnostics")
     }
+#ifdef _WIN32
+    else {
+        set_default("OT_DIAG", "light");   // the scenes, slow frames and summaries, without the half-second lines, the driver's messages and the profile (Linux: not there yet)
+    }
+#endif
     // every run gets its own folder Logs/runs/<date_time> (run.txt, and whatever else the game writes: opentony.log, session.trace, dumps)
     const ULONGLONG began = GetTickCount64();
     SYSTEMTIME started;
@@ -649,17 +654,6 @@ int main(int argc, char** argv) {
     const fs::path run_dir = runs / run_name;
     fs::create_directories(run_dir, ec);
     set_default("OPENTONY_LOG_DIR", fs::path(run_dir).make_preferred().string());
-    // Logs\notes.txt: the launcher adds a line when a run starts and when it ends, so what the player types under it is tied to that run's folder
-    const fs::path notes = where.notes();
-    const auto note = [&notes, debug](const std::string& text) {
-        if (debug) {
-            std::ofstream(notes, std::ios::app) << text << '\n';
-        }
-    };
-    if (debug && !fs::exists(notes, ec)) {
-        note("Type what you did and saw under the latest line (any time, even while the game runs).\nThe launcher adds the run lines; AI reads this together with Logs\\sessions.txt.\n");
-    }
-    note(std::string("[") + run_name + "] run started");
     set_default("OPENTONY_INPUT_LOG", (run_dir / "input.txt").string());   // every key, pad button and window event with its time (docs/RUN_LOGS.md)
     // the heartbeat: the game counts its event pumps in this mapping, and the loop below notices when the count stops (a hang)
 #ifdef _WIN32
@@ -886,23 +880,10 @@ int main(int argc, char** argv) {
     const std::string verdict = crashed ? "CRASH / abnormal stop, exit code 0x" + std::string(exit_hex)
         : hang_suspected ? "HANG SUSPECTED (no frame for 60 s; see watchdog.txt, " HANG_FILE "), then quit with exit code 0" : "NORMAL QUIT (exit code 0, not a crash)";
     const std::string summary = std::string(stamp) + " | " + verdict + " | played " + std::to_string(seconds) + "s | folder runs\\" + final_dir.filename().string() + " | build " + build_stamp + " | " + (crashed ? reason.substr(0, 300) : "no error");
-    note(std::string("[") + run_name + "] run ended: " + verdict + ", played " + std::to_string(seconds) + "s -> Logs\\runs\\" + final_dir.filename().string() + "\n");
     // result.txt in the folder, and one line per run in sessions.txt (never overwritten)
     std::ofstream(final_dir / "result.txt") << summary << '\n';
-    std::ofstream(where.sessions(), debug ? std::ios::app : std::ios::trunc) << summary << '\n';   // off: just this session's line, which is what the launcher reads
-    if (crashed && debug) {
-        // crashes.txt is never overwritten either: the full output of every stopped run, appended
-        std::ofstream history(where.crashes(), std::ios::app);
-        history << "==== " << stamp << "  exit code " << static_cast<std::uint32_t>(code) << "  folder runs\\" << final_dir.filename().string() << " ====\n";
-        std::ifstream whole(final_log);
-        for (std::string line; std::getline(whole, line);) {
-            if (line.find("(log format at") == std::string::npos) {
-                history << line << '\n';
-            }
-        }
-        history << '\n';
-    }
-    {   // debug: keep the newest 200 crashed folders and the newest 100 normal ones (OPENTONY_KEEP_LOGS=0 keeps no normal ones); off: the newest 3 crashed and this session
+    std::ofstream(where.sessions(), std::ios::app) << summary << '\n';
+    {   // the newest folders are kept: 10 normal and 10 crashed or hung; debug: 100 and 200 (OPENTONY_KEEP_LOGS=0 keeps no normal ones)
         std::vector<fs::path> crash_dirs, normal_dirs;
         for (const auto& entry : fs::directory_iterator(runs, ec)) {
             (entry.path().filename().string().find("_NORMAL-QUIT") == std::string::npos ? crash_dirs : normal_dirs).push_back(entry.path());
@@ -910,8 +891,8 @@ int main(int argc, char** argv) {
         std::sort(crash_dirs.begin(), crash_dirs.end());
         std::sort(normal_dirs.begin(), normal_dirs.end());
         const char* keep_env = std::getenv("OPENTONY_KEEP_LOGS");
-        const size_t keep_normal = !debug ? 2 : (keep_env != nullptr && std::string(keep_env) == "0") ? 0 : 100;   // off: this session and the one before it (docs/LAUNCHER.md)
-        const size_t keep_crashed = debug ? 200 : 3;
+        const size_t keep_normal = !debug ? 10 : (keep_env != nullptr && std::string(keep_env) == "0") ? 0 : 100;
+        const size_t keep_crashed = debug ? 200 : 10;
         for (size_t i = 0; i + keep_crashed < crash_dirs.size(); ++i) {
             fs::remove_all(crash_dirs[i], ec);
         }

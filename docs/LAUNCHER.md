@@ -24,7 +24,7 @@ the system's code page (`C:\Users\Дмитрий\...` on a Western Windows): `TH
 | `Saves\` | `*.SAV`, `*.PRK`; `highscores.tsv` (every finished run, "Scores" below); `stats.tsv` (what the game collects as you skate, "Stats" below); `trophies.tsv` (the trophies earned) | the game (`OPENTONY_SAVES_DIR`; `OT_SCORES_FILE`; `OT_STATS_FILE`; `OT_TROPHIES`); the launcher reads them |
 | `Mods\` | loose files that replace the game's (docs/HOOKS.md) | the game (`OPENTONY_MODS`) |
 | `Screenshots\` | screenshot hotkey (F8) pictures | the game (`OT_SCREENSHOTS`) |
-| `Logs\` | `runs\`, `sessions.txt`, `reports\`; with Debug mode also `notes.txt`, `crashes.txt` | `opentony.exe`; the launcher (`reports\`) |
+| `Logs\` | `runs\`, `sessions.txt`, `reports\` | `opentony.exe`; the launcher (`reports\`) |
 | `Licenses\` | `THIRD_PARTY_NOTICES.md` and the licence texts | nothing: for the reader |
 
 The game still builds the names of its saves, parks and options file from the folder it runs in (the game folder, its working directory). The standalone

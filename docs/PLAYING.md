@@ -166,8 +166,8 @@ check; it sends nothing but your IP address.
 ## Problems
 
 If the game crashes, the launcher says so in a red panel. **Report on GitHub** zips that run's logs into `Logs\reports` and opens the bug report form: drag the zip in. Nothing is sent for you,
-and the zip holds file paths from this PC, so look inside first if you like. For a problem that doesn't crash, turn on **Detailed logging** in System, reproduce it and use
-**System > Support > Report a problem**.
+and the zip holds file paths from this PC, so look inside first if you like. For a problem that doesn't crash, quit the game, press
+**System > Support > Zip last run**, then **Report a problem**, and drag the zip in. **Detailed logging** records more, if you are asked for it.
 
 ## License
 

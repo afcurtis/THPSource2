@@ -119,6 +119,7 @@ OtHalHandle g_next_texture = 1;   // the handles of a recording without a render
 enum SplitKind { kSplitDraw, kSplitClear, kSplitTexture, kSplitOther, kSplitKinds };
 struct FrameSplit {
     bool on = false;
+    bool draws = true;   // the calls made for each draw timed too (off with OT_DIAG=light)
     LARGE_INTEGER frequency{};
     std::int64_t video_total = 0;            // ticks inside the backend's calls, in all (present excluded)
     std::int64_t frame_from = 0;             // the end of the last present
@@ -234,9 +235,9 @@ struct SplitTimer {
     SplitKind kind;
     diag::Call call;
     std::int64_t from;
-    SplitTimer(SplitKind k, diag::Call c) : kind(k), call(c), from(g_split.on ? split_now() : 0) {}
+    SplitTimer(SplitKind k, diag::Call c) : kind(k), call(c), from(g_split.on && (g_split.draws || (k != kSplitDraw && c != diag::kCallViewport && c != diag::kCallScissor)) ? split_now() : 0) {}
     ~SplitTimer() {
-        if (g_split.on) {
+        if (from != 0) {
             const std::int64_t spent = split_now() - from;
             g_split.video_total += spent;
             g_split.kinds[kind] += spent;
@@ -1263,11 +1264,12 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
         }
         const bool diagnostics = diag::start(kits);   // OT_DIAG (the launcher's Debug mode): the FPS log's lines without the counter, and standalone_diag.cpp's
         g_show_fps = std::getenv("OT_FPS") != nullptr && std::strcmp(std::getenv("OT_FPS"), "0") != 0 && *std::getenv("OT_FPS") != '\0';
-        g_log_fps = g_show_fps || diagnostics;   // the launcher's FPS counter sets OT_FPS=1: its run.txt then carries the half-second lines too
-        options.time_draws = g_log_fps ? 1 : 0;   // OT_FPS=log also reports the time in the swap and the GPU's (G6)
-        g_split.on = g_log_fps;                    // ... and where each frame's time goes (the frame split lines)
+        g_log_fps = diag::light() ? g_show_fps && std::strcmp(std::getenv("OT_FPS"), "log") == 0 : g_show_fps || diagnostics;   // the launcher's FPS counter sets OT_FPS=1: its run.txt then carries the half-second lines too, but not with OT_DIAG=light (4 to 9 MB an hour)
+        options.time_draws = g_log_fps ? 1 : diagnostics ? 2 : 0;   // OT_FPS=log also reports the time in the swap and the GPU's (G6)
+        g_split.on = g_log_fps || diagnostics;   // where each frame's time goes (the frame split lines, the slow frames)
+        g_split.draws = g_log_fps || !diag::light();   // OT_DIAG=light: no clock around each draw, viewport and scissor; their time is then in the game's drawing
         const char* driver = std::getenv("OT_DIAG_DRIVER");   // 0: the diagnostics without the driver's debug messages
-        options.diagnostics = diagnostics && !(driver != nullptr && std::strcmp(driver, "0") == 0) ? 1 : 0;
+        options.diagnostics = diagnostics && !diag::light() && !(driver != nullptr && std::strcmp(driver, "0") == 0) ? 1 : 0;
         QueryPerformanceFrequency(&g_split.frequency);
         g_limiter_wait_us = reinterpret_cast<decltype(g_limiter_wait_us)>(GetProcAddress(kits, "ot_standalone_limiter_wait_us"));
         ot_hal_sdl_video_gl_options(&options);

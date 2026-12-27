@@ -12,5 +12,5 @@ labels: bug
 
 **How to reproduce:**
 
-**Logs:** zip the `Logs` folder (Launcher > System tab > Open logs) and drag the zip into this box.
-By default the last 2 runs and last 3 crashes are kept, so zip the logs soon after the problem if not crash related. Please don't attach game files.
+**Logs:** press **Zip last run** (Launcher > System tab > Support) and drag the zip into this box.
+If you have played again since, zip that run's folder from `Logs\runs` instead (the last 10 runs are kept). Please don't attach game files.

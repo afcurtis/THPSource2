@@ -4,10 +4,10 @@ Part of the launcher's doc; the index, the install folder and where each area is
 
 ## How each one works
 
-- **Debug mode** (System > Detailed logging, `[Launcher] DebugMode`, off by default; the launcher sets `OPENTONY_DEBUG=1`, `opentony.exe` reads it). On: every run is kept in `Logs\runs` (the newest 100 normal and 200 crashed
-  folders) and listed in `sessions.txt`, `crashes.txt` gets the output of every stopped run, `notes.txt` gets a line at each start and end, and the game runs with `OT_TEXTURE_DUMP=Data\TextureDump`
-  (every texture it draws, and the census), `OT_TEXTURE_PACK_LOG=1` (run.txt: which textures a pack replaced or missed; a key logged `missed` and then `replaced` got its picture from the worker thread a few frames late) and `OT_DIAG=1` (the frame times by scene, slow frames, scene summaries, the driver's messages, the light profile: "Diagnostics" below). Off: only the active session is logged: `Logs\runs` keeps the session, the one
-  before it (`OPENTONY_KEEP_LOGS` has no say) and the newest three crashed ones, `sessions.txt` holds the last run's line only, and there is no `notes.txt`, `crashes.txt` or texture dump. Both modes
+- **Debug mode** (System > Detailed logging, `[Launcher] DebugMode`, off by default; the launcher sets `OPENTONY_DEBUG=1`, `opentony.exe` reads it). On: `Logs\runs` keeps the newest 100 normal and 200 crashed
+  folders, and the game runs with `OT_TEXTURE_DUMP=Data\TextureDump`
+  (every texture it draws, and the census), `OT_TEXTURE_PACK_LOG=1` (run.txt: which textures a pack replaced or missed; a key logged `missed` and then `replaced` got its picture from the worker thread a few frames late) and `OT_DIAG=1` (the frame times by scene, slow frames, scene summaries, the driver's messages, the light profile: "Diagnostics" below). Off: the newest 10 of each
+  are kept and the game runs with `OT_DIAG=light` (Windows; below). `sessions.txt` gets a line for every run in both; `notes.txt` and `crashes.txt` are no longer written (2026-12-27). Both modes
   write `run.txt`, `opentony.log`, `input.txt`, `build.txt`, `result.txt` and, on a hang, `watchdog.txt` and `hang.dmp` (`hang.txt` on Linux, docs/LINUX.md) to the run's folder. A variable already set in the environment (`OT_TEXTURE_DUMP`) still wins.
 
 - **Tricks that did not come** (always on, at most 200 lines a run, `src/runtime/trick_trace.hpp`): `trick input: grab pressed in the air, no trick in 0.5 s: ...` with the direction, the state and the
@@ -20,6 +20,8 @@ With Debug mode on, `opentony.exe` sets `OT_DIAG=1` and the game writes what a p
 session answers it without a second run with a timer added (`src/hooks/kits/standalone_diag.cpp`; the rules, testable on their own, `diag_frames.hpp` and
 `opentony_diag_frames_test`). It reads the game's words and never writes one, so the run is the same run. `scripts/play/perf/session_report.py <run folder>` sums it up.
 
+- **`OT_DIAG=light`**, every run without Debug mode: the scenes, slow frames and summaries below, and a `diag: N fps` line every 10 s; not the half-second lines (4 to 9 MB
+  an hour; the frame counter's `OT_FPS=1` adds none here, `OT_FPS=log` does), the driver's messages (never measured on a weak PC's driver) or the profile, and no clock around each draw: the draws' time is in `game drawing`, not `video calls`, and `longest call` never names one. `OT_DIAG=0` turns it off.
 - **The FPS log** (the `video: fps` and `video: frame split` lines every half second, as `OT_FPS=log`; "Frame rate" above) without the counter drawn, each `video: fps`
   line ending in `| scene <label>`.
 - **Scenes.** What a frame rate is judged against: `menu` (the front end, 30 fps by design), `loading`, a level being played (`School II single`, `Hangar career`,

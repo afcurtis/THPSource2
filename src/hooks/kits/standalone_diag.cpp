@@ -8,6 +8,7 @@
 //  - the light profiler: the game's thread sampled every 10 ms (OT_DIAG_PROFILE=<ms>, 0 none), the stacks counted by scene and written to profile.txt
 //    (OPENTONY_LOG_DIR) as each scene ends, with the time the sampling held the game's thread (its cost: under Wine a sample holds it about 0.3 ms, 4 ms apart
 //    that was 7% of a frame; on Windows a suspend is far cheaper).
+// OT_DIAG=light (every run without Debug mode): the scenes, slow frames and summaries, and one `diag: N fps` line every 10 s, without the profiler and the driver's messages.
 // The diagnostics read the game's words (through ot_standalone_scene_words) and never write one: the run is the same run with them on.
 #include "standalone_diag.hpp"
 
@@ -334,6 +335,7 @@ void sampler_scene_end(const std::string& header, int next_scene, bool now, doub
 
 // ---- the frames -----------------------------------------------------------------------------------------------------------------------------------------------
 bool g_on = false;
+bool g_light = false;   // OT_DIAG=light
 void(__cdecl* g_scene_words)(std::uint32_t*) = nullptr;
 LARGE_INTEGER g_frequency = {}, g_started = {};
 std::uint64_t g_frame_number = 0;
@@ -558,6 +560,28 @@ void driver_messages() {
     }
 }
 
+// light: the frame rate every 10 s, so a run that crashes or hangs before its scene's summary still shows it
+void light_line(const Frame& f, bool first) {
+    static std::uint32_t frames = 0;
+    static double longest = 0.0, from = 0.0;
+    const double now = seconds_since_start();
+    if (first) {
+        frames = 0;
+        longest = 0.0;
+        from = now;
+        return;
+    }
+    ++frames;
+    longest = (std::max)(longest, f.ms);
+    if (now - from >= 10.0) {
+        std::printf("diag: %.0f fps (longest frame %.1f ms) | scene %s\n", static_cast<double>(frames) / (now - from), longest, g_scene.scene.label.c_str());
+        std::fflush(stdout);
+        frames = 0;
+        longest = 0.0;
+        from = now;
+    }
+}
+
 void at_exit() {
     if (!g_on) {
         return;
@@ -591,20 +615,22 @@ bool start(HMODULE kits) {
         return false;
     }
     g_on = true;
+    g_light = std::strcmp(flag, "light") == 0;
     QueryPerformanceFrequency(&g_frequency);
     QueryPerformanceCounter(&g_started);
     g_scene_words = reinterpret_cast<decltype(g_scene_words)>(GetProcAddress(kits, "ot_standalone_scene_words"));
     const char* profile = std::getenv("OT_DIAG_PROFILE");   // 0: no light profile
-    const bool light = g_sampler.thread == nullptr && !(profile != nullptr && std::strcmp(profile, "0") == 0);   // OT_PROFILE=<file> (raw) wins
+    const bool light = !g_light && g_sampler.thread == nullptr && !(profile != nullptr && std::strcmp(profile, "0") == 0);   // OT_PROFILE=<file> (raw) wins
     const bool sampling = light && sampler_start(true);
-    std::printf("diag: on (OT_DIAG): scenes, slow frames, scene summaries, driver messages%s; every frame is timed, which the times include%s\n",
-                sampling ? ", the light profile (profile.txt)" : "", g_scene_words == nullptr ? "; the standalone DLL has no ot_standalone_scene_words (no scenes)" : "");
+    std::printf("diag: on (OT_DIAG): scenes, slow frames, scene summaries%s%s; every frame is timed, which the times include%s\n",
+                g_light ? " (light)" : ", driver messages", sampling ? ", the light profile (profile.txt)" : "", g_scene_words == nullptr ? "; the standalone DLL has no ot_standalone_scene_words (no scenes)" : "");
     std::fflush(stdout);
     std::atexit(&at_exit);
     return true;
 }
 
 bool on() { return g_on; }
+bool light() { return g_light; }
 
 const char* scene() { return g_on ? g_scene.scene.label.c_str() : ""; }
 
@@ -637,6 +663,9 @@ void frame(const Frame& f) {
         end_scene(false);
         begin_scene(scene, f);
     }
+    if (g_light) {
+        light_line(f, first);
+    }
     SceneState& s = g_scene;
     const bool played = scene.kind != SceneKind::kLevel || playing(w);   // the front end's frames all count; a level's only while it is played
     if (!first) {
@@ -661,8 +690,8 @@ void frame(const Frame& f) {
     }
     s.texture_creates += f.texture_creates;
     s.texture_updates += f.texture_updates;
-    // the video memory again every 2 s, in an ordinary frame well into a scene (not the slow frames of a load, when the query would wait for the driver)
-    if (!first && g_frame_number - s.first_frame_number >= 60 && f.ms < 2.0 * s.recent.median() + 1.0 && seconds_since_start() - g_gpu_memory.read_s >= 2.0) {
+    // the video memory again every 2 s (light: 10 s), in an ordinary frame well into a scene (not the slow frames of a load, when the query would wait for the driver)
+    if (!first && g_frame_number - s.first_frame_number >= 60 && f.ms < 2.0 * s.recent.median() + 1.0 && seconds_since_start() - g_gpu_memory.read_s >= (g_light ? 10.0 : 2.0)) {
         gpu_memory_read();
     }
     driver_messages();

@@ -25,7 +25,7 @@ constexpr std::uint32_t kTold = 40;   // rate lines a run
 
 inline void at_exit() {
     if (g_rates.frames != 0) {
-        std::printf("screen: %u frames shown in %.0f s, %u of them late (1.8 times the usual gap), longest gap %.0f ms, %u held back, the rate changed %u times\n", g_rates.frames,
+        std::printf("screen: %u frames shown in %.2f s, %u of them late (1.8 times the usual gap), longest gap %.0f ms, %u held back, the rate changed %u times\n", g_rates.frames,
                     g_rates.seconds(), g_rates.late, g_rates.longest * 1000.0, g_rates.held, g_rates.changes);
         std::fflush(stdout);
     }

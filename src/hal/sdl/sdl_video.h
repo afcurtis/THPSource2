@@ -62,7 +62,7 @@ typedef struct OtHalSdlVideoOptions {
     int (*pack_original)(int32_t width, int32_t height, const void *pixels, void *original);
     void (*pack_recolour)(int which, uint32_t *pixels, size_t count);
     int32_t texture_pack_log;  /* 1, with a pack: one stdout line `video: pack use: <key> <w>x<h> replaced|missed 2d|world` the first time each hashed texture is drawn in 2D and in the world, and again (`replaced`) when a picture decoded on the worker thread is applied after it was logged `missed` */
-    int32_t time_draws;        /* 1: the stats' swap_us counts the time spent in the swap (a measurement; the default makes no timer call) */
+    int32_t time_draws;        /* 1: the stats' swap_us counts the time spent in the swap (a measurement; the default makes no timer call); 2: without the parts of a draw and of a flush (part_ns) */
     int32_t ambient_occlusion; /* an experiment: 0 off, 1 low (8 taps), 2 high (12 taps). The depth buffer becomes a texture; once per viewport, before the first 2D draw that follows a world
                                draw (and at a depth clear and at the present), a half-resolution occlusion pass over a copy of the depth darkens the colour where surfaces meet.
                                The 2D layer is drawn after it and is not touched. Off: no GL call differs */

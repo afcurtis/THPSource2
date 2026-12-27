@@ -6346,7 +6346,7 @@ uint64_t part_ns(uint64_t ticks) {
 
 void parts_start(PartClock &c) {
     c.at = 0;
-    if (g_options.time_draws && g_stats.draws % kPartEvery == 0) {
+    if (g_options.time_draws == 1 && g_stats.draws % kPartEvery == 0) {
         const uint64_t before = OT_SDL(SDL_GetPerformanceCounter)();
         c.at = OT_SDL(SDL_GetPerformanceCounter)();
         c.clock = c.at - before;
@@ -6403,7 +6403,7 @@ void flush_draws() {
         }
     }
     ++g_flushes;
-    uint64_t clock = g_options.time_draws ? OT_SDL(SDL_GetPerformanceCounter)() : 0;
+    uint64_t clock = g_options.time_draws == 1 ? OT_SDL(SDL_GetPerformanceCounter)() : 0;
     const uint32_t runs = g_run_count;
     memset(g_run_slots, 0, sizeof(g_run_slots));
     if (g_moved) {

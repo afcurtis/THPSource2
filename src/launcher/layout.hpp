@@ -6,7 +6,7 @@
 //   Data\Game\    the player's own files: THawk2.exe, ALL.PKR, Music\, med\Movies\ (or an installed game elsewhere, [Launcher] GameDir)
 //   Data\Unpacked\  made on the first run, safe to delete: thawk2_static.img, data\ (ALL.PKR unpacked), stamps
 //   Saves\        *.SAV and *.PRK, highscores.tsv (every finished run, scores.hpp), stats.tsv (stats.hpp)
-//   Mods\  Screenshots\  Logs\ (notes.txt, sessions.txt, crashes.txt, runs\)  Licenses\ (THIRD_PARTY_NOTICES.md and the licence texts)
+//   Mods\  Screenshots\  Logs\ (sessions.txt, runs\, reports\)  Licenses\ (THIRD_PARTY_NOTICES.md and the licence texts)
 #pragma once
 
 #include <algorithm>
@@ -44,8 +44,6 @@ struct Layout {
     std::filesystem::path logs() const { return root / "Logs"; }
     std::filesystem::path runs() const { return logs() / "runs"; }
     std::filesystem::path sessions() const { return logs() / "sessions.txt"; }
-    std::filesystem::path crashes() const { return logs() / "crashes.txt"; }
-    std::filesystem::path notes() const { return logs() / "notes.txt"; }
     std::filesystem::path split_rounds() const { return logs() / "splitscreen.txt"; }   // the last Split Screen's rounds (split_rounds.hpp), emptied at each Split Screen start
     std::filesystem::path licenses() const { return root / "Licenses"; }
 };

@@ -21,6 +21,8 @@ bool start(HMODULE) {
 
 bool on() { return false; }
 
+bool light() { return false; }
+
 void frame(const Frame&) {}
 
 const char* scene() { return ""; }
