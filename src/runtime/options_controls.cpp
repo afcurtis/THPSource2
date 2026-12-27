@@ -52,6 +52,8 @@ struct Asked {
 };
 Asked g_asked;   // (one Cheats page at a time)
 
+bool g_stud_named = false;   // the open page has Stud by its name
+
 bool added(std::uint32_t id) { return host_options().cheats_menu && id >= cheats::kListCount && id < cheats::kCount; }
 
 constexpr std::uint32_t kControllerTable = 0x0055fc0c;      // four words for each player: the buttons of the four actions
@@ -456,7 +458,13 @@ std::uint32_t OptionsScreen::cheats_construct(std::uint32_t self, std::uint32_t 
     std::uint32_t count = 0;
     for (std::uint32_t cheat = 0; cheat < 0x11; ++cheat, ++count) {
         const std::uint32_t slot = self + kKRows + 4 * cheat;
-        if (engine_value(0x00416940, {cheat}) == 0) {
+        bool named = engine_value(0x00416940, {cheat}) != 0;
+        if (!named && host_options().cheats_menu) {   // not retail: one that is on (a pause code, a loaded career) has its name, to switch it off
+            const std::uint32_t value = engine_value(0x00416980, {cheat}) & 0xff;
+            named = cheat == 8 ? value != 0 && value != 100 : value != 0;
+        }
+        g_stud_named = cheat == kStudRow ? named : g_stud_named;
+        if (!named) {
             memory = operator_new(0x54);
             std::uint32_t row = 0;
             if (memory != 0) {
@@ -800,7 +808,7 @@ void OptionsScreen::cheats_draw(std::uint32_t self, std::int32_t x, std::int32_t
         if (host_options().cheats_menu && menu_.list_highlighted_id(list) == kStatsRow) {   // Stud is All stats 10, so its row follows (once it is earned)
             const std::uint32_t level = cheats::next_stat_level(word_at(m_, cheats_row(self, kStatsRow) + 0x10), delta > 0);
             cheats_show_stats(self, level);
-            if (level != 10 || engine_value(0x00416940, {kStudRow}) != 0) {
+            if (level != 10 || g_stud_named) {
                 set_word_at(m_, cheats_row(self, kStudRow) + 0x10, level == 10 ? 1u : 2u);
             }
         }
@@ -946,6 +954,9 @@ void OptionsScreen::cheats_store(std::uint32_t self) {
         } else {
             check(false, kMsgState);
         }
+    }
+    if (host_options().cheats_chosen != nullptr) {   // not retail
+        host_options().cheats_chosen();
     }
 }
 

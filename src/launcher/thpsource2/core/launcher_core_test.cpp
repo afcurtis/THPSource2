@@ -744,6 +744,36 @@ void test_settings() {
     const auto old_env = launch_environment(old_stretch, "");
     CHECK(old_stretch.aspect == 0 &&
           std::any_of(old_env.begin(), old_env.end(), [](const auto& entry) { return entry.first == "OT_ASPECT" && entry.second == "window"; }));
+    {   // Classic Mode's cheats: the file and back, a bad list, and nothing of them for Arcade Mode or a Split Screen
+        namespace ch = opentony::cheats;
+        Settings s = default_settings();
+        CHECK(!s.cheats.any() && !s.unlock_cheats);
+        ch::choose(s.cheats, ch::Id::PerfectBalance, 1);
+        ch::choose(s.cheats, ch::Id::Weight, 90);
+        ch::choose(s.cheats, ch::Id::AllStats, 13);
+        s.unlock_cheats = true;
+        IniFile file;
+        write_settings(file, s);
+        CHECK(file.get_string("Game", "Cheats") == "perfectbalance,weight=90,allstats=13" && read_settings(file).cheats == s.cheats);
+        CHECK(ch::format(read_settings(IniFile::parse("[Game]\nCheats=nonsense, moonphysics ,weight=900,allstats=11,cash,allstats=x,,=,jetpack=1\n")).cheats) == "moonphysics,jetpack");
+        const auto sent = [](const Settings& with, const char* name) {
+            for (const auto& [key, text] : launch_environment(with, "")) {
+                if (key == name) {
+                    return text;
+                }
+            }
+            return std::string("<absent>");
+        };
+        CHECK(sent(s, "OT_CHEATS") == "perfectbalance,weight=90,allstats=13" && sent(s, "OT_UNLOCK") == "cheats" && sent(default_settings(), "OT_CHEATS").empty());
+        s.quick_start = true;
+        CHECK(sent(s, "OT_CHEATS") == "perfectbalance,weight=90,allstats=13");
+        s.quick_start = false;
+        s.arcade_start = true;
+        CHECK(sent(s, "OT_CHEATS").empty() && sent(s, "OT_UNLOCK").empty());
+        s.arcade_start = false;
+        s.split_start = true;
+        CHECK(sent(s, "OT_CHEATS").empty() && sent(s, "OT_UNLOCK").empty());
+    }
     CHECK(reloaded.unlock_cheats && reloaded.unlock_movies && !reloaded.quick_start && reloaded.quick_level == 12 && reloaded.quick_skater == 19 &&
           reloaded.quick_mode == 1 && reloaded.quick_look == 3);
     CHECK(reloaded.time_of_day == 3 && reloaded.weather == 2 && default_settings().time_of_day == 0 && default_settings().weather == 0);
@@ -3227,6 +3257,19 @@ void test_stats(const fs::path& scratch) {
             CHECK(honest.goal(0, 0, 3) && !honest.goal(0, 0, 4) && honest.goal(0, 0, 5) && honest.goal(1, 14, 4) && std::string(honest.medal(0, 2)) == "gold");
             CHECK(!st::load_arcade_career(saves, {cheat}).goal(0, 0, 3) && st::skater_career({}, 0, {}, st::load_arcade_career(saves / "none", {})).got == 0);
             CHECK(read_file(saves / "arcade_career.tsv") == text);
+        }
+        {   // a career a cheat finished, or its gaps: that skater's goals, medals and cash, or the gaps, count for nothing; a full Hangar alone is no such career
+            std::vector<std::pair<std::size_t, std::uint16_t>> words{{mask(1, 0), 0x3ff}, {4 + 0x104 + 0x44, 0xffff}, {4 + 0x104 + 0x46, 0xffff}};
+            for (std::size_t l = 0; l < 8; ++l) {
+                words.insert(words.end(), {{mask(0, static_cast<int>(l)), 0x3ff}, {4 + 0x44 + l * 8, 0xffff}, {4 + 0x46 + l * 8, 0xffff}});
+            }
+            for (std::size_t w = 0; w < 30; ++w) {
+                words.insert(words.end(), {{0x17d4 + w * 4, 0xffff}, {0x17d6 + w * 4, 0xffff}});
+            }
+            const auto finished = st::parse_career_save(save(words));
+            CHECK(finished && !finished->goal(0, 0, 3) && finished->cash[0][0][0] == 0 && finished->goal(1, 0, 3) && st::saved_gaps(*finished).empty());
+            words.pop_back();   // one gap word not full: gaps that were found
+            CHECK(!st::saved_gaps(*st::parse_career_save(save(words))).empty());
         }
         // the two careers are the game's to keep apart (docs/ARCADE_MODE.md "Two careers"); the launcher alone counts them together, and writes neither
         {

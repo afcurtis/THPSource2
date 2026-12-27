@@ -2,6 +2,10 @@
 // Arcade Mode and the launcher's Split Screen, whatever a save or an earlier screen left (host_options.hpp cheats_off); and the "CHEATS ACTIVE" banner, which the video DLL
 // draws as it does a trophy's card (standalone_trophy_card.cpp), so never over one and never in F8's pictures.
 //
+// The launcher's cheats (M3; runtime/cheat_choice.hpp Layer): laid over the career's own when its image is made or loaded, never at a poll, as the game's Cheats menu writes
+// all its rows when it is left; the career's own go into the file.
+//
+//   OT_CHEATS=perfectbalance,weight=90,allstats=13   on from the first menu; Classic Mode and a Quick Start only
 //   OT_CHEAT_BANNER=1   the banner (the launcher always sets it); not with OT_HIDE_HUD
 #include "standalone_cheats.hpp"
 
@@ -11,6 +15,7 @@
 #include "standalone_stats.hpp"      // message_in_play
 #include "standalone_trophies.hpp"
 
+#include "../../runtime/cheat_choice.hpp"
 #include "../../runtime/host_options.hpp"
 #include "guest_arena.hpp"
 
@@ -37,6 +42,7 @@ volatile T& retail(std::uint32_t address) {
 constexpr std::uint32_t kLoopExit = 0x0056a8d0;   // 0 while a level runs, 7 while one loads
 constexpr std::uint32_t kPlayerOne = 0x0056a858;
 constexpr std::uint32_t kStatus = 0x00561bfc;     // GStatus: 0 playing, 1 the pause menu
+constexpr std::uint32_t kWeight = 0x0056a396;     // Weight's value, 100 among the last things Career::reset_save_image writes: polls come while it is still at work
 constexpr std::uint32_t kDemo = 0x00561990;       // byte
 constexpr std::uint32_t kReplay = 0x0056e5d8;     // 2: one is shown
 
@@ -47,6 +53,24 @@ cheatbanner::Banner g_banner;
 std::uint64_t g_used = 0;   // the one-time ones used in this visit to a level
 bool g_run_over = false;    // after an "End run": its menus were seen, so the next play is a run of its own
 std::uint64_t g_said = 0;
+cheats::Layer g_layer;      // the launcher's cheats and the career's own
+
+struct Memory {
+    std::uint8_t byte(std::uint32_t address) const { return retail<std::uint8_t>(address); }
+    std::uint32_t word(std::uint32_t address) const { return retail<std::uint32_t>(address); }
+    void set_byte(std::uint32_t address, std::uint8_t v) const { retail<std::uint8_t>(address) = v; }
+    void set_word(std::uint32_t address, std::uint32_t v) const { retail<std::uint32_t>(address) = v; }
+} g_memory;
+
+void career_replaced() {
+    const bool first = !g_layer.laid();
+    g_layer.replaced(g_memory);
+    if (first) {
+        cheats_assume(cheats::on_now(cheats_state()) & cheats::bits(g_layer.wanted()));
+    }
+}
+void cheats_chosen() { g_layer.chosen(g_memory); }
+void career_write(bool done) { g_layer.write(g_memory, done); }
 
 void say(const std::string& line) {
     std::printf("cheats: %s\n", line.c_str());
@@ -109,6 +133,23 @@ std::uint64_t cheats_on() { return runtime::host_options().cheats_off ? 0 : chea
 
 bool cheats_stop_scores() { return cheats::stops_scores(cheats_state(), cheats_on()); }
 
+void cheats_start(bool unlock_all) {
+    runtime::HostOptions& host = runtime::host_options();
+    if (host.cheats_off) {
+        return;
+    }
+    const char* text = std::getenv("OT_CHEATS");
+    const cheats::Choice choice = cheats::parse(text != nullptr ? text : "");
+    host.cheats_listed = unlock_all ? (1u << cheats::kListCount) - 1 : static_cast<std::uint32_t>(cheats::bits(choice) & ((1u << cheats::kListCount) - 1));
+    if (choice.any()) {
+        say("from the launcher: " + cheats::format(choice));
+        g_layer.start(choice);
+        host.career_replaced = career_replaced;
+        host.cheats_chosen = cheats_chosen;
+        host.career_write = career_write;
+    }
+}
+
 void cheats_assume(std::uint64_t on) { g_banner.assume(on); }
 
 void cheats_each_poll() {
@@ -117,6 +158,9 @@ void cheats_each_poll() {
         return;
     }
     runtime::host_options().cheat_used = used;
+    if (g_layer.wanted().any() && !g_layer.laid() && retail<std::uint8_t>(kWeight) != 0) {   // the image was made before the options were read
+        career_replaced();
+    }
     const std::uint32_t loop = retail<std::uint32_t>(kLoopExit), status = retail<std::uint32_t>(kStatus);
     if (loop == 7) {
         g_used = 0;

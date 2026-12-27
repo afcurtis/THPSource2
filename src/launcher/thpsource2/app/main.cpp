@@ -5618,8 +5618,93 @@ private:
 
         section("THPS2 Classic Mode");
         check_row("Intro movies", "Play at startup.", settings.play_movies);
-        check_row("All cheats unlocked", "Your save isn't changed.", settings.unlock_cheats);
         check_row("All movies unlocked", "Your save isn't changed.", settings.unlock_movies);
+
+        section("THPS2 Classic Mode cheats");
+        cheats_rows();
+    }
+
+    // The cheats of runtime/cheats.hpp, by group in its order, as the game's Options > Cheats names them. What only the game does (the one-time ones, the hidden skaters) is a dim
+    // name there: no switch, but the keys and the controller stop on it, for its tooltip
+    void cheats_rows() {
+        namespace ch = opentony::cheats;
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextColored(kDim, "%s", "On from the start of Classic Mode, and never saved. Arcade Mode has no cheats.");
+        ImGui::TextColored(kDim, "%s", "With a cheat on, scores, records and trophies don't count. Stud, stats up to 10 and No blood are fine.");
+        ImGui::PopTextWrapPos();
+        check_row("Unlock all cheats", "Names every cheat in the game's Cheats menu and opens its three hidden skaters. Switches nothing on. Your save isn't changed.", settings.unlock_cheats);
+        const int on = settings.cheats.count();
+        const std::string count = on == 0 ? "No cheats on" : on == 1 ? "1 cheat on" : std::to_string(on) + " cheats on";
+        row(count.c_str(), nullptr);
+        ImGui::BeginDisabled(on == 0);
+        if (button("Turn all off", "Switches every cheat below off.")) {
+            settings.cheats = {};
+        }
+        ImGui::EndDisabled();
+
+        const float least = ImGui::GetFontSize() * 14.0f;
+        const int columns = std::clamp(static_cast<int>(ImGui::GetContentRegionAvail().x / least), 1, 3);
+        for (std::size_t group = 0; group < ch::kGroupNames.size(); ++group) {
+            ImGui::Spacing();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(kDim, "%s", static_cast<ch::Group>(group) == ch::Group::Actions ? "Actions (in the game only)" : ch::kGroupNames[group]);
+            if (!ImGui::BeginTable(ch::kGroupNames[group], columns, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoSavedSettings)) {
+                continue;
+            }
+            for (const ch::Cheat& cheat : ch::kCheats) {
+                if (static_cast<std::size_t>(cheat.group) == group && ch::listed(cheat)) {
+                    ImGui::TableNextColumn();
+                    cheat_cell(cheat);
+                }
+            }
+            ImGui::EndTable();
+        }
+    }
+
+    void cheat_cell(const opentony::cheats::Cheat& cheat) {
+        namespace ch = opentony::cheats;
+        const std::string tip = ch::tooltip(cheat);
+        const std::uint32_t now = settings.cheats.of(cheat.id);
+        ImGui::PushID(cheat.name);
+        if (cheat.kind == ch::Kind::Switch) {
+            bool on = now != 0;
+            if (ImGui::Checkbox(cheat.name, &on)) {
+                ch::choose(settings.cheats, cheat.id, on ? 1 : 0);
+            }
+            tooltip(tip.c_str());
+        } else if (ch::switchable(cheat)) {   // All stats and Weight: a short list
+            const bool level = cheat.kind == ch::Kind::Level;
+            const auto words = [level](std::uint32_t v) { return v == 0 ? std::string(level ? "Own" : "100") : std::to_string(v); };
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4.5f);
+            const bool open = ImGui::BeginCombo("##v", words(now).c_str());
+            if (!open) {
+                tooltip(tip.c_str());
+            } else {
+                const auto entry = [&](std::uint32_t v) {
+                    if (ImGui::Selectable(words(v).c_str(), v == now)) {
+                        ch::choose(settings.cheats, cheat.id, v);
+                    }
+                };
+                if (level) {
+                    std::for_each(ch::kStatLevels.begin(), ch::kStatLevels.end(), entry);
+                } else {
+                    for (std::uint32_t v = 50; v <= 150; v += 10) {
+                        entry(v == 100 ? 0 : v);
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+            ImGui::TextUnformatted(cheat.name);
+            tooltip(tip.c_str());
+        } else {
+            ImGui::AlignTextToFramePadding();
+            ImGui::PushStyleColor(ImGuiCol_Text, kDim);
+            ImGui::Selectable(cheat.name, false, ImGuiSelectableFlags_None, ImVec2(ImGui::CalcTextSize(cheat.name).x, 0.0f));
+            ImGui::PopStyleColor();
+            tooltip(tip.c_str());
+        }
+        ImGui::PopID();
     }
 
     // ------------------------------------------------------------ upscaled textures (docs/LAUNCHER.md, "Upscaled textures")

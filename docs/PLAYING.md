@@ -128,7 +128,8 @@ Every change is saved as you make it. Hover over an option to see what it does.
 - **Graphics:** supersampling, anti-aliasing, ambient occlusion and more.
 - **Audio:** volume, the games' soundtracks, your own soundtrack.
 - **Controls:** controller, button icons, keyboard, hotkeys.
-- **Gameplay:** autokick, camera views (**Extended** adds first person and three more; the camera button goes through them), THPS2 Classic Mode's intro movies and unlocks.
+- **Gameplay:** autokick, camera views (**Extended** adds first person and three more; the camera button goes through them), THPS2 Classic Mode's intro movies and cheats.
+  The cheats you tick are on from the start of Classic Mode and are never saved; point at one to see what it does and its pause code. With most of them on, scores and trophies don't count. Arcade Mode has none.
 - **Player:** your initials, skater, style, deck, tricks, moves, and the time of day and weather.
 
 **Presets** (bottom left): **Enhanced** is the default: widescreen, 60 fps, 2x anti-aliasing and no fog. If your PC can take more, raise the frame rate or turn on

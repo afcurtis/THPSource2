@@ -776,7 +776,9 @@ void Career::unlock_cheat(int cheat, int character) {
     }
 }
 
-bool Career::cheat_unlocked(int cheat) { return byte_at(m_, kCheats + static_cast<std::uint32_t>(cheat) * 4) != 0; }
+bool Career::cheat_earned(int cheat) { return byte_at(m_, kCheats + static_cast<std::uint32_t>(cheat) * 4) != 0; }
+
+bool Career::cheat_unlocked(int cheat) { return cheat_earned(cheat) || (host_options().cheats_listed >> cheat & 1u) != 0; }   // (cheats_listed: not retail, 0 by default)
 
 std::uint8_t Career::cheat_state(int cheat) { return byte_at(m_, kCheats + static_cast<std::uint32_t>(cheat) * 4 + 2); }
 
@@ -918,21 +920,21 @@ int Career::new_cheat() {
         cheat = 0;
     } else if ((flags & skater::kFlagCustom) == 0) {
         cheat = 2;
-        while (cheat_unlocked(cheat)) {
+        while (cheat_earned(cheat)) {
             ++cheat;
             s_.check(cheat < 0x11, skater::kMsgEmpty);
         }
     } else {
         cheat = 1;
     }
-    s_.check(!cheat_unlocked(cheat), skater::kMsgEmpty);
+    s_.check(!cheat_earned(cheat), skater::kMsgEmpty);
     return cheat;
 }
 
 int Career::count_unlocked_cheats() {
     int count = 0;
     for (int cheat = 0; cheat < 0x11; ++cheat) {
-        if (cheat_unlocked(cheat)) {
+        if (cheat_earned(cheat)) {
             ++count;
         }
     }

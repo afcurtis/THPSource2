@@ -4,6 +4,7 @@
 // re/evidence/functions/career-save-runtime.md for the image layout.
 #include "auto_views.hpp"
 #include "career.hpp"
+#include "host_options.hpp"
 
 #include "trick_database.hpp"
 
@@ -196,6 +197,9 @@ void Career::apply_loaded_save(const ResetSource& reset_source) {
             reset_runtime_state();
             apply_cheats();
             set_global_byte(m_, 0x0052cb3d, 0);
+            if (host_options().career_replaced != nullptr) {   // not retail
+                host_options().career_replaced();
+            }
             return;
         }
         s_.assert_failed(kMsgOldFormat);
@@ -385,6 +389,9 @@ void Career::reset_save_image(const ResetSource& reset_source) {
     set_global_word(m_, 0x0056a2f4, 0);
     reset_runtime_state();
     set_global_byte(m_, 0x0056acf9, 0);
+    if (host_options().career_replaced != nullptr) {   // not retail
+        host_options().career_replaced();
+    }
 }
 
 void Career::save_custom_appearance(int slot) {

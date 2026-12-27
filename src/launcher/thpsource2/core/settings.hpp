@@ -6,6 +6,7 @@
 #pragma once
 
 #include "ini.hpp"
+#include "../../../runtime/cheat_choice.hpp"
 #include "../../../runtime/new_skaters.hpp"
 
 #include <algorithm>
@@ -208,7 +209,8 @@ struct Settings {
     int autokick = 2;              // OT_AUTOKICK: 0 off, 1 on, 2 on until a brake stops the skater (the in-game controller page is disabled: no "leave")
     int vibration = 1;
     // (every level and skater has no switch: a quick start opens them itself and cannot write the save, so PLAY keeps the career as it was earned)
-    bool unlock_cheats = false;    // every cheat listed as earned (switch them on in Options > Cheats)
+    bool unlock_cheats = false;    // "Unlock all cheats": the game's Cheats menu names them all and the three hidden skaters can be chosen; none is switched on, no save changes
+    opentony::cheats::Choice cheats;   // Classic Mode's cheats, on from its first menu ([Game] Cheats, OT_CHEATS; runtime/cheat_choice.hpp)
     bool unlock_movies = false;    // every movie of the Options > Movies list playable
     int camera_views = 1;          // the cameras the view button goes round: 0 Classic, the game's two; 1 Extended, all six ([Game] CameraViews)
     // a single-screen launch starts on the camera last chosen with the view button (the game writes it to [Game] LastCamera of this file, OT_REMEMBER_CAMERA)

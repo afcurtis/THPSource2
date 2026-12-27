@@ -610,6 +610,13 @@ bool MmuKit::save_file(Word self, Word name, std::int32_t index, std::int32_t ty
         set_word_at(m_, kScratchHeader + save_check::kReplaySumAt + 4, bytes);
         set_word_at(m_, kScratchHeader + save_check::kReplaySumAt + 8, sum);
     }
+    struct OwnCheats {   // not retail: a career is written with its own cheats, not the launcher's (host_options.hpp career_write)
+        void (*call)(bool);
+        explicit OwnCheats(void (*with)(bool)) : call(with) { if (call != nullptr) { call(false); } }
+        ~OwnCheats() { if (call != nullptr) { call(true); } }
+        OwnCheats(const OwnCheats&) = delete;
+        OwnCheats& operator=(const OwnCheats&) = delete;
+    } const own_cheats(type == 1 ? host_options().career_write : nullptr);
     Word offset = 0;
     bool written = write_file(0, file, kScratchHeader, 0, 0x200);
     offset += 0x200;

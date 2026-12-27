@@ -6,6 +6,7 @@
 // gold, 0x800 silver, 0x1000 bronze; +0x44: two u32 a level, the cash pickups taken), and from +0x17d4 (0x0056a23c) the gaps, three words a level, shared by the skaters (runtime/career.hpp).
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -78,7 +79,17 @@ private:
     }
 };
 
-// A save file's bytes; nothing for a replay, a park, a damaged file or one of another program
+// What only the cheats that finish careers or mark every gap write (Career::clear_game; the menu's actions and the pause codes alike): each cash word of levels 0 to 7 full,
+// where a level has far fewer than 32 pickups; every gap word full, where no level has 96 gaps. Nothing else in the save tells its goals from earned ones, so that skater's
+// goals, medals and cash, or the gaps, are left out: what was got without a cheat is in stats.tsv too. Older saves are covered, and nothing is added to a save
+inline bool finished_by_cheat(const std::array<std::array<std::uint32_t, 2>, kSavedLevels>& cash) {
+    return std::all_of(cash.begin(), cash.begin() + 8, [](const auto& level) { return level[0] == 0xffffffffu; });
+}
+inline bool gaps_by_cheat(const std::array<std::array<std::uint32_t, 3>, kSavedLevels>& gaps) {
+    return std::all_of(gaps.begin(), gaps.end(), [](const auto& level) { return level[0] == 0xffffffffu && level[1] == 0xffffffffu && level[2] == 0xffffffffu; });
+}
+
+// A save file's bytes, without what a cheat wrote; nothing for a replay, a park, a damaged file or one of another program
 inline std::optional<SavedCareer> parse_career_save(const std::vector<std::uint8_t>& bytes) {
     using namespace save_image;
     constexpr std::size_t kImage = 0x200;
@@ -96,11 +107,18 @@ inline std::optional<SavedCareer> parse_career_save(const std::vector<std::uint8
             out.masks[s][l] = u16(kRecords + s * kStride + kMasks + l * 2);
             out.cash[s][l] = {u32(kRecords + s * kStride + kCash + l * 8), u32(kRecords + s * kStride + kCash + l * 8 + 4)};
         }
+        if (finished_by_cheat(out.cash[s])) {
+            out.masks[s] = {};
+            out.cash[s] = {};
+        }
     }
     for (std::size_t l = 0; l < out.gaps.size(); ++l) {
         for (std::size_t w = 0; w < 3; ++w) {
             out.gaps[l][w] = u32(kGaps + (l * 3 + w) * 4);
         }
+    }
+    if (gaps_by_cheat(out.gaps)) {
+        out.gaps = {};
     }
     return out;
 }

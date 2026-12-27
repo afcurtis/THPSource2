@@ -86,6 +86,13 @@ Word BitKit::cheat_code(Word flag) {
     if (host_options().cheats_off) {   // not retail: Arcade Mode and the launcher's Split Screen
         return 0;
     }
+    struct Tell {   // not retail: whatever way this is left, the host looks what changed
+        ~Tell() {
+            if (host_options().cheats_chosen != nullptr) {
+                host_options().cheats_chosen();
+            }
+        }
+    } tell;
     const Word a = global_word(m_, kHashA);
     const auto toggle = [&](Word id, Word on) { engine(kToggleCheat, {id, on}); };
     const auto flip = [&](Word address) { set_word_at(m_, address, word_at(m_, address) ^ 1); };

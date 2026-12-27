@@ -90,8 +90,6 @@ constexpr std::uint32_t kPixelAspectY = 0x00563a70;          // 4.12: the view's
 
 // the unlocks (src/runtime/career.hpp, skater_manager.hpp)
 constexpr std::uint32_t kAllLevelsOpen = 0x0056a8e4;         // the game's own "all levels" switch: every level select and the career's level test read it
-constexpr std::uint32_t kCheats = 0x0056a374;                // 17 entries of 4 bytes: unlocked, the character that earned it, on / off
-constexpr std::uint32_t kCheatCount = 17;
 constexpr std::uint32_t kInitialsImage = 0x0056a408;         // the remembered score initials in the save image (three bytes; the score tables take their letters from here)
 constexpr std::uint32_t kInitialsLive = 0x0055fc5c;          // the live copy, a C string ("AAA" at start-up)
 constexpr std::uint32_t kSkaterRows = 0x0053a3b8;            // SkaterModelNameTable: 20 rows of 0x170 bytes
@@ -673,6 +671,7 @@ void read_options() {
     }
     runtime::host_options().cheats_off = runtime::host_options().arcade || (o.quick_level >= 0 && split_options().active);   // cheats belong to Classic Mode
     runtime::host_options().cheats_menu = flag("OT_CHEATS_MENU") && !runtime::host_options().cheats_off;   // the whole list in Options > Cheats
+    cheats_start(o.unlock_cheats);
     if (runtime::host_options().arcade) {
         arcade_settings_boot(o);
     }
@@ -705,26 +704,20 @@ void write_wide_aspect() {
 }
 
 // The unlocks, put back at every poll (a loaded save, a new career and the cheat menu rewrite them): the game's own "all levels" switch; the hidden characters as
-// Career::unlock_character opens them (available, the two "locked" bits of the row cleared); every cheat listed as earned (it is still off until the player switches
-// it on in Options > Cheats); every deck of the Skate Shop owned by every character (the texture census: an unowned deck shows a placeholder, its picture never loads).
+// Career::unlock_character opens them (available, the two "locked" bits of the row cleared); the three of them that are cheats with Unlock all cheats (the list is
+// host_options.hpp cheats_listed: nothing in the save's bytes); every deck of the Skate Shop owned by every character (the texture census: an unowned deck shows a placeholder, its picture never loads).
 void write_unlocks(const GameOptions& o) {
     if (o.unlock_levels && retail<std::uint32_t>(kAllLevelsOpen) == 0) {
         retail<std::uint32_t>(kAllLevelsOpen) = 1;
     }
-    if (o.unlock_skaters) {
+    const std::uint32_t skaters = o.unlock_skaters ? 0x3c0u : o.unlock_cheats && !runtime::host_options().cheats_off ? 0x340u : 0u;   // 0x340: McSqueeb, Spider-Man, Officer Dick
+    if (skaters != 0) {
         for (std::uint32_t row = 0; row < 20; ++row) {
             const std::uint32_t at = kSkaterRows + row * kSkaterRowStride;
             const std::uint32_t flags = retail<std::uint32_t>(at + kSkaterRowFlags);
-            if ((flags & 0x3c0u) != 0 && (retail<std::uint32_t>(at + kSkaterRowUnlocked) == 0 || (flags & 0x18u) != 0)) {
+            if ((flags & skaters) != 0 && (retail<std::uint32_t>(at + kSkaterRowUnlocked) == 0 || (flags & 0x18u) != 0)) {
                 retail<std::uint32_t>(at + kSkaterRowUnlocked) = 1;
                 retail<std::uint32_t>(at + kSkaterRowFlags) = flags & 0xffffffe7u;
-            }
-        }
-    }
-    if (o.unlock_cheats) {
-        for (std::uint32_t cheat = 0; cheat < kCheatCount; ++cheat) {
-            if (retail<std::uint8_t>(kCheats + 4 * cheat) == 0) {
-                retail<std::uint8_t>(kCheats + 4 * cheat) = 1;
             }
         }
     }

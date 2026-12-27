@@ -231,6 +231,7 @@ public:
     // ---- cheats and locked characters ----------------------------------------------------
     void unlock_cheat(int cheat, int character);                      // 0x004168b0
     [[nodiscard]] bool cheat_unlocked(int cheat);                     // 0x00416940
+    [[nodiscard]] bool cheat_earned(int cheat);                       // the save's own byte, without host_options.hpp cheats_listed
     [[nodiscard]] std::uint8_t cheat_state(int cheat);                // 0x00416960
     [[nodiscard]] std::uint8_t get_cheat(int cheat);                  // 0x00416980
     void set_cheat(int cheat, int value, std::uint32_t apply);        // 0x00416a00

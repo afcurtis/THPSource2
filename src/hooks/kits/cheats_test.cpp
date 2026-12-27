@@ -3,9 +3,12 @@
 #include "cheat_banner.hpp"
 #include "trophy_cards.hpp"
 
+#include "../../runtime/cheat_choice.hpp"
+
 #include <cctype>
 #include <cstdio>
 #include <deque>
+#include <map>
 #include <set>
 #include <string>
 #include <utility>
@@ -205,9 +208,109 @@ void test_queue() {   // one card at a time: the trophies first, the banner afte
     CHECK(!next());
 }
 
+void test_choice() {
+    std::set<std::string> keys;
+    for (const ct::Cheat& cheat : ct::kCheats) {   // a name of its own in the INI, a tooltip, the code in it
+        CHECK(!ct::key(cheat).empty() && keys.insert(ct::key(cheat)).second);
+        const std::string tip = ct::tooltip(cheat);
+        CHECK(tip.size() > 20 && tip.back() == '.' && tip.rfind(cheat.text, 0) == 0);
+        CHECK((*cheat.code == '\0') == (tip.find("Pause code:") == std::string::npos));
+    }
+    CHECK(ct::tooltip(ct::row(Id::TenTimes)).find("Scores and trophies stop counting.") != std::string::npos && ct::tooltip(ct::row(Id::Stud)).find("stop counting") == std::string::npos);
+    CHECK(ct::tooltip(ct::row(Id::NoBlood)).find("press Right Up Square Triangle.") != std::string::npos);
+    CHECK(ct::tooltip(ct::row(Id::AllStats)).find("press Up (5), Down (6), Left (7), Right (8), Circle (9), X Triangle Circle X X X (13), then Square Triangle Up Down.") != std::string::npos);
+    ct::Choice c;
+    ct::choose(c, Id::BigHead, 1);
+    ct::choose(c, Id::KidMode, 1);
+    CHECK(ct::format(c) == "kidmode");
+    ct::choose(c, Id::AllStats, 10);
+    CHECK(ct::format(c) == "kidmode,stud" && c.count() == 2 && ct::parse(ct::format(c)) == c);
+    ct::choose(c, Id::AllStats, 13);
+    CHECK(ct::format(c) == "kidmode,allstats=13" && c.count() == 2);
+    ct::choose(c, Id::Stud, 1);
+    ct::choose(c, Id::Stud, 0);
+    ct::choose(c, Id::Cash, 1);
+    ct::choose(c, Id::Weight, 100);
+    CHECK(ct::format(c) == "kidmode" && !ct::parse("weight,developermode,mcsqueeb=1,perfectbalance=0").any());
+}
+
+struct Memory {   // the game's
+    std::map<std::uint32_t, std::uint32_t> at;
+    std::uint8_t byte(std::uint32_t a) { return static_cast<std::uint8_t>(at[a]); }
+    std::uint32_t word(std::uint32_t a) { return at[a]; }
+    void set_byte(std::uint32_t a, std::uint8_t v) { at[a] = v; }
+    void set_word(std::uint32_t a, std::uint32_t v) { at[a] = v; }
+};
+constexpr std::uint32_t value_at(Id id) { return ct::kList + 4 * static_cast<std::uint32_t>(id) + 2; }
+
+void test_layer() {   // the save rule: a career file has the career's own cheats, those switched in the game with them, none of the launcher's
+    constexpr std::uint32_t kTen = ct::row(Id::TenTimes).word;
+    Memory m;
+    const auto career = [&m](std::initializer_list<Id> on) {   // an image made or loaded: its values, the words cleared
+        m.at.clear();
+        m.at[value_at(Id::Weight)] = 100;
+        for (const Id id : on) { m.at[value_at(id)] = 1; }
+    };
+    const auto saved = [&m](const ct::Layer& layer) {
+        const auto before = m.at;
+        layer.write(m, false);
+        std::set<Id> on;
+        for (std::size_t k = 0; k < ct::kListCount; ++k) {
+            const std::uint32_t v = m.at[ct::kList + 4 * static_cast<std::uint32_t>(k) + 2];
+            if (k == static_cast<std::size_t>(Id::Weight) ? v != 100 : v != 0) { on.insert(static_cast<Id>(k)); }
+        }
+        layer.write(m, true);
+        for (const auto& [a, v] : before) { CHECK(m.at[a] == v); }
+        return on;
+    };
+    using Ids = std::set<Id>;
+    ct::Layer layer;
+    layer.start(ct::parse("perfectbalance,weight=90,bighead,10xtrickpoints,allstats=13"));
+    layer.chosen(m);   // before there is an image: nothing
+    career({Id::KidMode, Id::Stud, Id::DiscoMode});
+    layer.replaced(m);
+    CHECK(m.at[value_at(Id::PerfectBalance)] == 1 && m.at[value_at(Id::Weight)] == 90 && m.at[value_at(Id::BigHead)] == 1 && m.at[value_at(Id::KidMode)] == 0);
+    CHECK(m.at[value_at(Id::Stud)] == 0 && m.at[ct::kStatsWord] == 13 && m.at[kTen] == 1 && m.at[value_at(Id::DiscoMode)] == 1);
+    CHECK((saved(layer) == Ids{Id::KidMode, Id::Stud, Id::DiscoMode}));
+    layer.chosen(m);   // the menu left with nothing changed
+    CHECK((saved(layer) == Ids{Id::KidMode, Id::Stud, Id::DiscoMode}));
+    // the player: Perfect balance off, Moon physics on, Disco mode off, 10x off, stats 8
+    m.at[value_at(Id::PerfectBalance)] = 0;
+    m.at[value_at(Id::MoonPhysics)] = 1;
+    m.at[value_at(Id::DiscoMode)] = 0;
+    m.at[kTen] = 0;
+    m.at[ct::kStatsWord] = 8;
+    layer.chosen(m);
+    CHECK((saved(layer) == Ids{Id::KidMode, Id::Stud, Id::MoonPhysics}));
+    career({});        // a new career: what was switched off stays off, stats 8 stay, the rest of the launcher's come back
+    layer.replaced(m);
+    CHECK(m.at[value_at(Id::PerfectBalance)] == 0 && m.at[kTen] == 0 && m.at[ct::kStatsWord] == 8 && m.at[value_at(Id::BigHead)] == 1 && m.at[value_at(Id::Weight)] == 90);
+    CHECK(saved(layer).empty());
+    career({Id::PerfectBalance});   // one with its own on
+    layer.replaced(m);
+    CHECK((m.at[value_at(Id::PerfectBalance)] == 1 && saved(layer) == Ids{Id::PerfectBalance}));
+
+    ct::Layer stud;    // Stud, then All stats 6 in the menu, which switches Stud off
+    stud.start(ct::parse("stud,noblood"));
+    career({});
+    m.at[ct::row(Id::NoBlood).word] = 1;
+    stud.replaced(m);
+    CHECK(m.at[value_at(Id::Stud)] == 1 && m.at[ct::kStatsWord] == 10 && m.at[ct::row(Id::NoBlood).word] == 0);
+    m.at[value_at(Id::Stud)] = 0;
+    m.at[ct::kStatsWord] = 6;
+    m.at[ct::row(Id::NoBlood).word] = 1;
+    stud.chosen(m);
+    career({});
+    m.at[ct::row(Id::NoBlood).word] = 1;
+    stud.replaced(m);
+    CHECK(m.at[value_at(Id::Stud)] == 0 && m.at[ct::kStatsWord] == 6 && m.at[ct::row(Id::NoBlood).word] == 1 && saved(stud).empty());
+}
+
 }  // namespace
 
 int main() {
+    test_choice();
+    test_layer();
     test_table();
     test_menu();
     test_rule();

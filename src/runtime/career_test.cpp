@@ -195,6 +195,9 @@ void test_cheats() {
     CHECK(!w.career.cheat_unlocked(2));
     w.career.unlock_cheat(2, 7);
     CHECK(w.career.cheat_unlocked(2));
+    host_options().cheats_listed = 1u << 5;   // not retail: listed by its name, not earned
+    CHECK(w.career.cheat_unlocked(5) && !w.career.cheat_earned(5) && !w.career.cheat_unlocked(4) && w.career.count_unlocked_cheats() == 1);
+    host_options().cheats_listed = 0;
     CHECK(w.career.count_unlocked_cheats() == 1);
     CHECK(w.career.cheat_type(2) == 0 && w.career.cheat_type(8) == 2 && w.career.cheat_type(4) == 1);
     w.services.script("pack_new_free", 0);

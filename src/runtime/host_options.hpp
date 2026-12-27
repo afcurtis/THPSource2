@@ -32,6 +32,15 @@ struct HostOptions {
     bool cheats_menu = false;
     // A one-time cheat's code was accepted (cheats.hpp: the Id's number), and whether in the pause menu (false: the main or the Cheats menu): it has no state to see it by, and the run it was used in does not count
     void (*cheat_used)(int id, bool in_level) = nullptr;
+    // The launcher's cheats and Unlock all cheats (cheat_choice.hpp Layer; standalone_cheats.cpp). cheats_listed: a bit a cheat of the game's 17 that is listed by its name
+    // though the career has not earned it (Career::cheat_unlocked); the save image's earned bytes stay as they are. The calls, null in every gate:
+    //   career_replaced  the save image was made anew or a loaded one applied, and the original has cleared its cheat words
+    //   cheats_chosen    the game's Cheats menu was left, or a button of a pause code pressed
+    //   career_write     around the writing of a career file: false before, true after
+    std::uint32_t cheats_listed = 0;
+    void (*career_replaced)() = nullptr;
+    void (*cheats_chosen)() = nullptr;
+    void (*career_write)(bool done) = nullptr;
     bool unlock_movies = false;   // the movie list (OptionsScreen::movie_unlocked) offers every movie that exists, not only those the career has earned
     bool disable_controls = false;   // Options > Player and Display controls (the pad and key mapping screens) are greyed and answer with the error sound: the player's launcher has its own
     // The main menu wheel's Multiplayer entry (row 0, answer 0x27, the network lobby) is dimmed and answers with the error sound: retail's own state for it with no second

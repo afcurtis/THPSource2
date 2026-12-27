@@ -1055,6 +1055,7 @@ Settings read_settings(const IniFile& ini) {
     s.autokick = autokick_from_ini(ini.get_int(kGame, "Autokick", d.autokick == 2 ? 3 : d.autokick));
     s.vibration = std::clamp(ini.get_int(kGame, "Vibration", d.vibration), 0, 2);
     s.unlock_cheats = ini.get_bool(kGame, "UnlockCheats", d.unlock_cheats);
+    s.cheats = opentony::cheats::parse(ini.get_string(kGame, "Cheats", ""));
     s.unlock_movies = ini.get_bool(kGame, "UnlockMovies", d.unlock_movies);
     s.camera_views = std::clamp(ini.get_int(kGame, "CameraViews", d.camera_views), 0, 1);
     // (RememberCamera, a box until 2026-12-25, and DefaultCamera before it are not read: the last camera is always remembered)
@@ -1320,6 +1321,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_int(kGame, "Autokick", s.autokick == 2 ? 3 : s.autokick);   // the file keeps its old numbers (autokick_from_ini)
     ini.set_int(kGame, "Vibration", s.vibration);
     ini.set_bool(kGame, "UnlockCheats", s.unlock_cheats);
+    ini.set(kGame, "Cheats", opentony::cheats::format(s.cheats));
     ini.set_bool(kGame, "UnlockMovies", s.unlock_movies);
     ini.set_int(kGame, "CameraViews", s.camera_views);
     ini.set_int(kGame, "LastCamera", s.last_camera);
@@ -1538,8 +1540,10 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_CHEATS_MENU", "1");         // the game's Options > Cheats has every cheat (runtime/host_options.hpp cheats_menu); no menu entry
     env.emplace_back("OT_PARK_UNLIMITED", "1");      // the park editor without its piece limit or budget bar (runtime/host_options.hpp park_unlimited); no menu entry
     env.emplace_back("OT_TRICK_TIPS", s.trick_tips ? "1" : "0");   // Display > HUD's Trick tips, every launch (standalone_options.cpp); the game's Display Options is greyed
+    const bool classic = !s.arcade_start && !s.split_start;   // cheats belong to Classic Mode, a Quick Start too
+    env.emplace_back("OT_CHEATS", classic ? opentony::cheats::format(s.cheats) : "");
     std::string unlock;
-    const std::pair<bool, const char*> unlocks[] = {{s.unlock_cheats, "cheats"}, {s.unlock_movies, "movies"}};   // levels and skaters: a quick start opens them itself
+    const std::pair<bool, const char*> unlocks[] = {{s.unlock_cheats && classic, "cheats"}, {s.unlock_movies, "movies"}};   // levels and skaters: a quick start opens them itself
     for (const auto& [on, name] : unlocks) {
         if (on) {
             unlock += (unlock.empty() ? "" : ",") + std::string(name);
