@@ -3,8 +3,7 @@
 THPSource2's own code is under the MIT licence (`LICENSE`; `Licenses\THPSource2-LICENSE.txt` in a release). It is based on
 **OpenTony** by Joao Matos (tritao), https://github.com/tritao/OpenTony, whose repository states no licence. The MIT licence gives no right to Tony Hawk's Pro Skater 2, its data or its
 trademarks, and no game files are included. The components
-below are used by the platform HAL (`src/hal/`, docs/HAL.md) and the hook
-DLLs; their licenses follow.
+below are used by the game, the launcher or the build; their licenses follow.
 
 ## SDL3
 
@@ -36,7 +35,7 @@ freely, subject to the following restrictions:
 
 ## glslang
 
-`tony hal shaders` (docs/HAL.md, "Video", 3.4d) uses the pinned glslang
+`tony hal shaders` (docs/HAL.md, "Video") uses the pinned glslang
 16.6.0 Linux release (re/config/glslang.yml, Khronos's
 `glslang-16.6.0-linux-x86_64-release.tar.gz`) to compile
 `src/hal/sdl/shaders/*.{vert,frag}` to SPIR-V for the SDL_GPU video backend.
@@ -87,7 +86,7 @@ POSSIBILITY OF SUCH DAMAGE.
 ## llvm-mingw (libc++, libunwind, compiler-rt, mingw-w64 runtime)
 
 `opentony_standalone.dll`, `opentony_spike.exe`, `opentony.exe` (x86-64 and
-32-bit), `opentony_native.dll` (the Kit DLL of the hooked build, `src/hooks/kits/`, Phase 5.0) and the
+32-bit), `opentony_native.dll` (the hooked build's DLL, `src/hooks/kits/`) and the
 32-bit replay tests are built with the pinned llvm-mingw 20261006 release
 (re/config/llvm_mingw.yml, `tony setup llvm-mingw`), which links its C++
 runtime statically into them:
@@ -101,8 +100,8 @@ runtime statically into them:
   runtime licence, which **requires its notices to accompany binary
   distributions**. They are in
   `<arch>-w64-mingw32/share/mingw32/COPYING.MinGW-w64-runtime.txt` of the
-  release. `tony release package` (milestone 12) ships that file and LLVM's
-  `LICENSE.TXT` in the release folder's `licenses\`.
+  release. `tony release package` ships that file and LLVM's
+  `LICENSE.TXT` in the release folder's `Licenses\`.
 
 ## GCC runtime (the Linux build)
 
@@ -113,7 +112,7 @@ packages' copyright file ships in a Linux release as `Licenses/libstdc++-copyrig
 ## FFmpeg (movie and music decoding)
 
 The game's movies and music are Bink files (`Movies/*.dat`, `Music/LTIX*.dat`, magic `BIKi`). The HAL's movie and music backend
-(`src/hal/ffmpeg/`, Phase 5.3b, docs/HAL.md "Movie") decodes them with **FFmpeg 8.1.3** instead of RAD's `binkw32.dll`; the launcher's Movies
+(`src/hal/ffmpeg/`, docs/HAL.md "Movie") decodes them with **FFmpeg 8.1.3** instead of RAD's `binkw32.dll`; the launcher's Movies
 page plays THPS1's Dreamcast movies with it too.
 
 This software uses libraries from the FFmpeg project under the **LGPLv2.1 or later**. FFmpeg's source is
@@ -133,14 +132,14 @@ distributed with THPSource2 is that tarball, **unmodified**.
 - **How it is linked**: dynamically. `avutil-60.dll`, `swresample-6.dll`, `avcodec-62.dll` and `avformat-62.dll` keep FFmpeg's own names and are loaded at
   run time by `movie_source.cpp` (`OPENTONY_FFMPEG_DIR`, else beside the program); a player may replace them with their own build of
   the same major versions. THPSource2's code is not linked into them.
-- **Obligations for a distribution** (met by `tony release package`, milestone 12): the release folder ships these DLLs with FFmpeg's
+- **Obligations for a distribution** (met by `tony release package`): the release folder ships these DLLs with FFmpeg's
   `COPYING.LGPLv2.1` and `LICENSE.md` (`Licenses\`), names FFmpeg and its licence in this file and in its `README.md` (docs/PLAYING.md), and points to the matching
   source as above (the tarball is unmodified, so the pointer is the source offer). The DLLs are separate files a player can replace.
 - This settles the licence of the code only. It says nothing about patents or the Bink format, and is not legal advice.
 
 ## zlib (compression of the game's package and resources)
 
-The retail executable carries zlib 1.1.2; the standalone program (milestone 8c, Phase 5.3c) uses **zlib 1.3.1** instead, compiled from the unmodified release source
+The retail executable carries zlib 1.1.2; the standalone program uses **zlib 1.3.1** instead, compiled from the unmodified release source
 https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz (SHA-256 `9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23`; pinned in
 `re/config/zlib.yml`, fetched and checked by `tony hooks build`) and linked statically into `opentony_standalone.dll` and `THPSource2.exe` (the texture upscaler's PNG files). Only the library's own files are compiled (not the `gz*` file API).
 

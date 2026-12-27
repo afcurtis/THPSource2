@@ -1,7 +1,7 @@
 # The native Linux build (x86-64)
 
-The game and the launcher built as Linux programs, from the same sources as the Windows 64-bit build: no Wine. It needs the same game files as Windows
-(docs/BUILDING.md: the Activision Value re-release's or the original release's `THawk2.exe` and `ALL.PKR`; the music and movies are optional).
+The game and the launcher as native Linux programs, built from the same sources as the Windows version. No Wine. You need the same game files as on
+Windows ([which versions work](PLAYING.md#setup)).
 
 ## Playing it
 
@@ -14,9 +14,7 @@ tar -xzf thpsource2-linux-x86_64.tar.gz -C ~/Games
 ~/Games/thpsource2-linux-x86_64/THPSource2
 ```
 
-The launcher finds or imports the game's files (an installed game, the disc folder, a disc image, an installer or a zip, through the desktop's file
-dialog or dropped on its window), keeps every setting in
-`Config/THPSource2.ini`, and PLAY starts the game, as on Windows (docs/PLAYING.md, docs/LAUNCHER.md). The game alone, without the launcher:
+From there it works as on Windows: see the [player's guide](PLAYING.md). To start the game without the launcher:
 
 ```bash
 ~/Games/thpsource2-linux-x86_64/Build/opentony --game-dir <folder with THawk2.exe, ALL.PKR, Music, med/Movies>
@@ -28,13 +26,12 @@ docs/LAUNCHER.md works the same. The window and sound go through SDL3: X11 or Wa
 
 ## Building it
 
-From a checkout (docs/BUILDING.md, section 1, for the venv), on any recent x86-64 Linux or WSL2, with clang, lld, CMake, Ninja, make and `dpkg-deb`
+From a checkout ([BUILDING.md](BUILDING.md), step 1, for the Python environment), on any recent x86-64 Linux or WSL2, with clang, lld, CMake, Ninja, make and `dpkg-deb`
 (`sudo apt-get install clang lld cmake ninja-build make dpkg`). No root and no `-dev` packages: everything else is pinned.
 
 ```bash
 ./tony.sh setup linux                         # once: the Ubuntu 24.04 sysroot, SDL3 and FFmpeg (re/config/linux.yml), about 5 minutes
 ./tony.sh linux build                         # build/linux: THPSource2, opentony, opentony_spike, opentony_standalone.so, opentony_spike_video.so
-                                              # (incremental: 0.2 s with nothing changed; until 12-09 every build recompiled all 416 objects, 280 s: tony/linux.py _link_include)
 ./tony.sh release package --arch linux64      # build/release/thpsource2-linux-x86_64/ and .tar.gz (+ .sha256)
 ./tony.sh release install --arch linux64 --to ~/Games/thpsource2 [--game-files <game folder>]
 ./tony.sh linux smoke                         # the release, installed in build/linux-smoke, plays a Hangar quick start headless
@@ -50,7 +47,7 @@ From a checkout (docs/BUILDING.md, section 1, for the venv), on any recent x86-6
   Both go in the release's `Build/`; a player can replace them with builds of the same major versions.
 - **The sources** are one list for both builds (`cmake/opentony_standalone_sources.cmake`): a file added there is built on both. A platform-only file goes in
   the build's own CMake (`src/hooks/kits/CMakeLists.txt` for Windows, `src/linux/CMakeLists.txt` for Linux).
-- **The gates** build and smoke-test Linux in both tiers (`linux-build`, `linux-smoke`; skipped with the reason on a machine without `tony setup linux`).
+- **The gates** build and smoke-test Linux in every tier (`linux-build`, `linux-smoke`; skipped with the reason on a machine without `tony setup linux`).
   A change to shared code that does not compile with GCC's libstdc++ 13 or uses a Win32 call outside `#ifdef _WIN32` fails `linux-build`.
 
 ## How it differs from Windows

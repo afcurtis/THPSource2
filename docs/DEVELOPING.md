@@ -1,217 +1,119 @@
 # Developing THPSource2
 
-The landing page (`README.md`) is for players. This page is the way in for anyone working on the code: building, the reconstruction, the
-reverse-engineering workspace and the `tony` command. To build and run the game itself, start with `docs/BUILDING.md`; the rules for
-contributing are in `CONTRIBUTING.md`.
+How the code is laid out, and where to read more. To build and run the game, start with [BUILDING.md](BUILDING.md). For pull requests, see
+[CONTRIBUTING.md](../CONTRIBUTING.md).
 
-THPSource2 runs the PC version of Tony Hawk's Pro Skater 2 on its own executable: the game's code, reconstructed function by function from
-the retail `THawk2.exe`, on a portable platform layer (SDL3), started from the THPSource2 launcher. The build runs on Linux (WSL2 on
-Windows); the game runs on Windows 10/11.
+## How it works
 
-## Where to start
+THPSource2 is the PC version of THPS2 with its code rewritten in C++, function by function, from the original `THawk2.exe`. It has three parts:
 
-| Working on | Read |
-|---|---|
-| How a working session runs: commands, gates, shipping, committing | `docs/WORKING.md` |
-| What a player sees, the install, the install | `docs/PLAYING.md`; the run logs: `docs/RUN_LOGS.md` |
-| Building, packaging, the test gates | `docs/BUILDING.md` |
-| The launcher (`src/launcher/`): settings, presets, the install folder | `docs/LAUNCHER.md` (index; areas in `docs/launcher/`) |
-| `opentony.exe`, the standalone build, hooks, mods (the loose-file overlay) | `docs/HOOKS.md` |
-| The platform layer (`src/hal/`): video, the GL backend, input, audio | `docs/HAL.md` |
-| The 64-bit build | `docs/PORT64_AUDIT.md` |
-| Reconstruction (`match/`, `re/`, `src/runtime/`) | `docs/SLICE_WORKFLOW.md` |
+- **The launcher** (`THPSource2.exe`) holds the settings, imports the player's game files and starts the game. It passes settings to the game as `OT_*`
+  environment variables.
+- **The game** (`opentony.exe` and the files beside it in `Build`) is the rewritten code. It reads its tables and text once from the player's
+  own `THawk2.exe`, and its levels and models from `ALL.PKR`.
+- **The platform layer** handles the window, graphics, sound and controllers, on SDL3 and OpenGL.
 
-The programs, the Python package and the environment variables keep the names they had upstream (`opentony.exe`, the `opentony`
-package and its `tony` command, `OT_*` and `OPENTONY_*`).
+New features sit behind options, so with them off the game can still be compared with the original, frame by frame.
+
+The project grew out of OpenTony, so some names remain: `opentony.exe`, the `tony` command, `OT_*` and `OPENTONY_*`.
 
 ## Layout
 
-- `src/` — the reconstruction: `runtime/` (ported game code), `hooks/` (`opentony.exe`, the standalone, mods), `hal/`, `launcher/`, `assets/`, `trg/`, `camera/`, `collision/`.
-- `re/` — reverse-engineering knowledge. The retail trace fixtures the tests replay (`re/evidence/fixtures/`) are **not** in the
-  repository: they hold the retail game's memory, so you capture them from your own copy (`re/evidence/fixtures/README.md`).
-- `match/` — byte-matching sources checked by `tony verify --all`.
-- `tony/` — the Python `tony` workflow CLI. `tests/` — pytest.
-- `game/` — user-supplied disc image / installed game. Never committed.
-- `build/` and `.tools/` — generated output and provisioned tools. Never committed.
+| Folder | |
+|---|---|
+| `src/runtime/` | the game's code |
+| `src/launcher/` | the launcher |
+| `src/hal/` | the platform layer: video, sound, input |
+| `src/hooks/` | the game's programs, options and mods, and the test build that runs inside the original game |
+| `src/platform/`, `src/linux/` | what the Linux build needs |
+| `match/` | sources that must compile to the original's exact bytes |
+| `re/` | what is known about the original: addresses, types, evidence, pinned tool versions |
+| `tony/` | the `tony` command, in Python |
+| `tests/` | the Python tests. C++ tests sit beside the code they test |
+| `scripts/play/` | helper scripts for screenshots, replays and profiling |
+| `game/` | your own game files. Never committed |
+| `build/`, `.tools/` | build output and downloaded tools. Never committed |
+
+## Which doc to read
+
+Apart from this page and the build guide, these are detailed working notes. Search them for what you need rather than reading them through.
+
+| Working on | Read |
+|---|---|
+| The launcher | [LAUNCHER.md](LAUNCHER.md), an index to `docs/launcher/` |
+| A new option or feature | [working/FEATURES.md](working/FEATURES.md) |
+| Graphics, sound, input | [HAL.md](HAL.md) |
+| Mods, and how the game is put together | [HOOKS.md](HOOKS.md) |
+| Arcade Mode, the golf cart | [ARCADE_MODE.md](ARCADE_MODE.md) |
+| The other games' levels | [THPS1_LEVELS.md](THPS1_LEVELS.md), [THPS34_LEVELS.md](THPS34_LEVELS.md), [THPS4_CAREER.md](THPS4_CAREER.md) |
+| Decks, skaters, songs and movies from the discs | [PSX_ASSETS.md](PSX_ASSETS.md) |
+| Movesets | [MOVES.md](MOVES.md) |
+| The park editor | [CUSTOM_PARKS.md](CUSTOM_PARKS.md) |
+| Linux | [LINUX.md](LINUX.md) |
+| 64-bit | [PORT64_AUDIT.md](PORT64_AUDIT.md) |
+| Run logs and crashes | [RUN_LOGS.md](RUN_LOGS.md) |
+| The game's own code (`src/runtime/`, `match/`, `re/`) | [SLICE_WORKFLOW.md](SLICE_WORKFLOW.md), then [RECONSTRUCTION_WORKFLOW.md](RECONSTRUCTION_WORKFLOW.md) |
+| Test gates and known traps | [WORKING.md](WORKING.md) |
 
 ## Reverse-engineering setup
 
-This section sets up the reverse-engineering workspace (Ghidra, Wine, the retail game under Wine). To build and run the game
-itself, follow `docs/BUILDING.md`.
+You only need this to study the original game or compare against it. It sets up Ghidra, Wine and the original game.
 
-After provisioning the pinned Ghidra installation and local game inputs, create
-the shared PyGhidra environment and canonical analysis project once from the
-primary `main` worktree:
+1. Put your own disc image of the Activision Value re-release at `game/THPS2.img`. Every address in `re/` belongs to that build. The image is
+   never changed: everything made from it goes in `build/`.
+2. Install the tools. The script supports Ubuntu, Linux Mint and Arch, and uses `sudo` for system packages. For other systems, see
+   [TOOLING.md](TOOLING.md).
 
-```bash
-./tony.sh prerequisites bootstrap
-```
+   ```bash
+   ./scripts/bootstrap-linux.sh
+   source .tools/venv/bin/activate
+   ```
 
-Use `./tony.sh prerequisites repair` only when the shared PyGhidra installation
-or canonical project must be recreated. Additional Git worktrees should run
-`./tony.sh worktree prepare`; they receive a private writable project copy while
-sharing immutable tools. `./tony.sh worktree verify` reports dynamic tracing,
-live PyGhidra, and binary matching as separate capabilities.
+3. Unpack the disc and check the game's files:
 
-The bootstrap expects your own disc image here:
+   ```bash
+   tony media identify --record
+   tony media extract                  # to build/disc/files
+   tony assets extract-pkr build/disc/files/SETUP/data/ALL.PKR --output build/assets/all-pkr
+   ```
 
-```text
-game/THPS2.img
-```
+4. Install the game under `game/installed/`, then record its executable. [game/README.md](../game/README.md) says which one is accepted.
 
-On supported Linux distributions (Ubuntu/Linux Mint and Arch-family in this starter):
+   ```bash
+   tony exe identify game/installed/<GAME.EXE> --record
+   tony verify
+   ```
 
-```bash
-./scripts/bootstrap-linux.sh
-source .tools/venv/bin/activate
-```
+5. Create the Ghidra project from the main checkout, set up Wine, and check that everything is there:
 
-To provision only the media (or retry it), run:
+   ```bash
+   tony prerequisites bootstrap
+   tony wine init
+   tony doctor
+   ```
 
-```bash
-./tony.sh setup media
-```
+Then `tony play` mounts the disc and runs the original game in a window. It uses a copy of the executable with the CD check removed, and leaves the
+original file alone. `tony wine unmount-disc` cleans up.
 
-For a lightweight per-command setup, use the repository wrapper instead:
+In another Git worktree, run `./tony.sh worktree prepare` instead of the bootstrap.
 
-```bash
-./tony.sh doctor
-```
+## The tony command
 
-It creates `.tools/venv` when needed, installs the `opentony` package in editable mode, and forwards all arguments to `tony`.
+`./tony.sh <command>` works without activating the environment. `--help` works on every command.
 
-Then:
+| Command | |
+|---|---|
+| `tony doctor` | check that the tools are installed |
+| `tony hooks build`, `tony linux build` | build the game for Windows or Linux |
+| `tony release package`, `tony release install` | make a release, or install one to a folder |
+| `tony gates feature`, `quick`, `full` | the test gates |
+| `tony play`, `tony debug` | run the original game, or debug it |
+| `tony record`, `tony replay`, `tony scenario` | record the original game and compare against it |
+| `tony ghidra decompile <address>` | decompile one of the original's functions |
+| `tony media`, `tony assets` | read disc images and the game's archives |
+| `tony split`, `tony verify --all` | byte-matching work |
 
-```bash
-tony doctor
-tony media identify --record
-tony verify
-```
-
-Do not convert or overwrite the only copy of the image. All extraction/conversion work belongs in `build/`.
-
-Once the game is installed under `game/installed/`, identify the actual executable rather than assuming its filename:
-
-```bash
-tony exe identify game/installed/<GAME.EXE> --record
-tony verify
-```
-
-Then initialize Wine and build the Ghidra project:
-
-```bash
-tony wine init
-tony wine mount-disc
-tony run
-tony ghidra rebuild
-tony ghidra export-functions
-tony ghidra decompile 0x0041c2d0 --output build/ghidra/decomp/game-loop.c
-```
-
-`tony media extract` keeps the original image untouched, converts raw Mode 2/Form 1 CD sectors when needed, writes a normalized ISO and extraction manifest under `build/disc/`, and restores files under `build/disc/files/`. The normalized ISO contains only the declared ISO-9660 volume; use `tony media tracks` to inspect any raw tail beyond it. Generated Ghidra output is under `build/ghidra/`.
-
-Asset extraction is currently two-stage for the PC installer: extract `ALL.PKR` first, then inspect or extract individual `.PRE` resource containers from the generated tree. For example:
-
-```bash
-tony assets extract-pkr build/disc/files/SETUP/data/ALL.PKR --output build/assets/all-pkr
-tony assets extract-pre build/assets/all-pkr/files/data/LEVEL.PRE --output build/assets/level-pre
-```
-
-Both commands validate the observed container structure and write manifests under `build/`; the original archives remain untouched.
-
-The extracted PC data also includes a `CD.HED` hash table, a matching `CD.HET` filename table, a separate `CD.HEP` filename table, and a `CD.WAD` payload file. Inspect the metadata with `tony assets inspect-hed`; `tony assets extract-hed` only writes payloads when the WAD contains data and the table describes non-overlapping direct ranges.
-
-`tony wine mount-disc` attaches the generated ISO read-only, maps it as Wine `D:` with CD-ROM semantics, adds the raw-device `D::` mapping, and verifies that Wine can read the volume. A Linux loop device is enough for filesystem access but does not implement optical CD-ROM TOC ioctls; `tony run` and `tony play` use the generated no-CD executable to bypass that retail check. If the command warns that the raw loop device is not readable, grant the current user read-only access using the exact command it prints. Keep it mounted while running the game so disc-hosted assets remain available; clean up afterward with `tony wine unmount-disc`.
-
-`tony exe patch-nocd` creates `THawk2.nocd.exe` beside the recorded executable and leaves the canonical retail executable unchanged. The generated copy bypasses the retail CD audio-TOC check; `tony run` and `tony play` create and use it automatically. They also launch inside a `1024x768` Wine virtual desktop, so the game cannot change the host monitor resolution. The filesystem disc mount is still useful because the game loads data, music, and movies from the disc. Use `tony play` to mount and launch, or `tony run` when the disc is already mounted.
-
-## Useful commands
-
-```bash
-tony doctor
-tony setup ghidra
-tony setup media
-
-tony media identify [path] [--record]
-tony media tracks [path]
-tony media list [path]
-tony media extract [path] [--output build/disc] [--force]
-
-tony assets inspect-pkr <path>
-tony assets extract-pkr <path> [--output build/assets/pkr] [--force]
-tony assets inspect-pre <path>
-tony assets extract-pre <path> [--output build/assets/pre] [--force]
-tony assets inventory <path>
-tony assets inspect-trg <path> [--nodes] [--scripts]
-tony assets inspect-psx <path> [--models] [--textures] [--tags]
-tony assets extract-psx <path> [--output build/assets/psx] [--force]
-tony assets explore [generated-asset-directory] [--open]
-tony assets inspect-hed <path> [--entries]
-tony assets extract-hed <path> [--output build/assets/cd-wad] [--force]
-
-tony exe identify <path> [--record]
-tony exe patch-nocd
-tony verify
-
-tony split init
-tony split extract
-tony split build
-tony split symbols
-tony split module <start-va> <end-va>
-tony split compare <module-id-or-va>
-tony split coverage
-tony split propose-modules
-tony split accept-proposal <name-or-address> [--dry-run]
-tony split accept-proposals --tracked-only [--range START:END] [--dry-run]
-tony split rebuild
-tony split verify
-
-tony types verify
-
-tony wine init
-tony wine mount-disc
-tony wine unmount-disc
-tony run
-tony play
-tony run --headless --screenshot build/debug/frame.png
-tony debug --record build/debug/session.mp4
-tony record start --session <debug-session>
-tony record stop --session <debug-session>
-tony record validate <recording.otrec>
-tony record export-json <recording.otrec> --output <recording.jsonl>
-tony replay retail <recording.otrec> [--session <debug-session>]
-tony replay native <recording.otrec> [--output build/parity/native.jsonl]
-tony scenario list
-tony scenario capture warehouse-idle
-tony scenario retail warehouse-idle
-tony scenario native warehouse-idle
-tony scenario verify warehouse-idle
-tony sessions list
-tony sessions stop <session>
-tony sessions clean <session>
-
-tony ghidra rebuild
-tony ghidra export-functions
-tony ghidra decompile 0x0041c2d0 --output build/ghidra/decomp/game-loop.c
-
-tony experiments list
-tony compare <trace-a.jsonl> <trace-b.jsonl>
-```
-
-## Toolchain choices
-
-- Static analysis: **Ghidra 12.1.3**
-- Ghidra automation: **PyGhidra / CPython 3**, not Jython
-- Java: **JDK 21**
-- Runtime: **Wine stable 11+**, normal 64-bit prefix / new WoW64 model
-- Matching compiler: **Visual C++ 6.0 SP3** (`CL 12.00.8168`, `LINK 6.00.8447`) in an isolated Wine prefix
-- Dynamic debugger: **WineDbg GDB proxy + GDB Python API**
-- Orchestration: **Python**
-
-We intentionally do **not** use Git submodules initially. Ghidra and Wine are provisioned tools, not source dependencies. External THPS/Neversoft projects belong in `references/` as links until we have a concrete reason to pin one as a source dependency.
-
-See `docs/RECONSTRUCTION_WORKFLOW.md` and `docs/TOOLING.md`
-before doing substantial RE or reconstruction work.
+Recordings, debugging, the asset explorer and tool versions are covered in [TOOLING.md](TOOLING.md).
 
 ## Credits in full
 
