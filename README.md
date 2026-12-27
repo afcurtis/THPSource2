@@ -46,8 +46,6 @@ THPSource2 is a full decompilation of the PC version of THPS2, rebuilt to run na
 </tr>
 </table>
 
-There's also **Split Screen** (Free Skate, Trick Attack, Graffiti, Tag, Horse, Combo Duel and Gap Hunt) and the **Park Editor**: parks up to 100x100, stacks up to 10 high, 32 gaps, and undo.
-
 ## What's new
 
 <table>
@@ -61,13 +59,36 @@ There's also **Split Screen** (Free Skate, Trick Attack, Graffiti, Tag, Horse, C
 </tr>
 </table>
 
+**Modes**
+
 - **Speed Run:** get every goal on a level as fast as you can, with split times against your best
 - **Gap Attack:** two minutes, and only gaps score. Every gap glows so you can hunt them down
 - **A career for every game**, including THPS4's free-roam goals with no two-minute clock
-- **Moves on any level.** Reverts in the Hangar, spine transfers in the Warehouse, or each level played the way it was made
-- **Modern looks.** Up to 240 fps, any resolution including ultrawide, no fog, and upscaled texture/font options
+- **Split Screen** on all four games' levels, with two new modes: Combo Duel and Gap Hunt
+- **Park Editor:** parks up to 100x100, stacks up to 10 high, 32 gaps, and undo
+
+**Skating**
+
+- **Moves on any level:** reverts in the Hangar, spine transfers in the Warehouse, or each level played the way it was made
+- **Tricks from all four games** in Edit Tricks
+- **New skaters:** Bam Margera, Wolverine, a clown and a chef
+- **About 450 more decks**, and outfits from the other games
+- **Six camera views**, first person included
+
+**Graphics and sound**
+
+- **Up to 240 fps** at any resolution, including ultrawide, with no fog
 - **Time of day and weather**, from a clear sunrise to a snowy night
+- **Lighting and effects:** ambient occlusion, night lights, sun rays, mist and film grain
+- **Upscaled textures** and fonts redrawn at your resolution
+- **Your own soundtrack:** add any folder of music, or play the songs from all four games
+
+**Everything else**
+
 - **100+ trophies**, leaderboards and progress for every level and skater
+- **Controllers** work without setup, with Xbox, PlayStation or original PS1 button icons
+- **Mods:** replace the game's files with your own
+- **Native Linux version**
 
 ## The games
 
