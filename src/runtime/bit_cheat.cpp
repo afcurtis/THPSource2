@@ -197,7 +197,12 @@ Word BitKit::cheat_code(Word flag) {
         }
         flip(0x0056a8e4);
         return 1;
-    case 0x70153315: flip(0x0056a86c); return 1;
+    case 0x70153315:
+        if (host_options().cheats_menu) {   // not retail: retail crashes too as the next level starts (a write to address 2 at 0x0046d90e: the skater's +0xe0 is never made)
+            return 0;
+        }
+        flip(0x0056a86c);
+        return 1;
     case 0x763a0dae: mode(0xd); return 1;
     case 0x9b70c632: flip(0x0056a904); return 1;
     case 0xa3e2dce2:

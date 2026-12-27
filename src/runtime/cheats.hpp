@@ -82,7 +82,7 @@ inline constexpr std::array<Cheat, kCount> kCheats{{
     {Id::AllStats, "All stats", Group::Stats, Kind::Level, "Every stat at the level you choose. Scores still count, but not at 13.", "", 0, 0, kStatsWord, true},
     {Id::AllLevels, "All levels", Group::Unlocks, Kind::Switch, "Every level is open.", "UTRUSTRULSSUOOUR", 0x8112bf6a, 0x1a348ccc, 0x0056a8e4, true},
     {Id::SecretNames, "Secret names", Group::Unlocks, Kind::Switch, "A created skater named after one of the game's makers gets that person's looks.", "USSTRUOT", 0x9b70c632, 0, 0x0056a904, true},
-    {Id::Developer, "Developer mode", Group::Game, Kind::Switch, "Left over from the game's makers. The game crashes when a level starts with it on.", "XXXTUTUXTO", 0x70153315, 0, 0x0056a86c, true, false},
+    {Id::Developer, "Developer mode", Group::Game, Kind::Switch, "Left over from the game's makers. The original crashes when a level starts with it on, so its code does nothing here.", "XXXTUTUXTO", 0x70153315, 0, 0x0056a86c, true, false},
     {Id::AllSkaters, "All skaters", Group::Unlocks, Kind::Once, "Every hidden skater can be chosen.", "SORTOROTRSRUULUS", 0x317f1f9d, 0x553dc48b, 0, true},
     {Id::Cash, "$5,000", Group::Actions, Kind::Once, "Gives your skater $5,000.", "XDLRDLR", 0x0517f426, 0, 0, true},
     {Id::AllGaps, "All gaps", Group::Actions, Kind::Once, "Marks every gap in the gap list as found.", "DULLOLUTTURSSUX", 0xb130bfc4, 0x7cff03f2, 0, true},

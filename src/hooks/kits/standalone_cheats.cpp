@@ -45,6 +45,8 @@ constexpr std::uint32_t kStatus = 0x00561bfc;     // GStatus: 0 playing, 1 the p
 constexpr std::uint32_t kWeight = 0x0056a396;     // Weight's value, 100 among the last things Career::reset_save_image writes: polls come while it is still at work
 constexpr std::uint32_t kDemo = 0x00561990;       // byte
 constexpr std::uint32_t kReplay = 0x0056e5d8;     // 2: one is shown
+constexpr std::uint32_t kBlood = 0x00533fa0;      // 1 on
+constexpr std::uint32_t kMatch = 0x006a3d60;      // byte: NetGame::stash_career_state has the ten words it clears for a match
 
 // the words Career::set_cheat and the level's launch keep for a list cheat (Stud's is kStatsWord, a cheat's own)
 constexpr std::uint32_t kKept[] = {0x0056a8ec, 0x0056a890, 0x0056db8c, 0x0056a88c};
@@ -126,7 +128,12 @@ void copy(const std::string& text, char* out, int size) {
 
 cheats::State cheats_state() {
     return cheats::read_state([](std::uint32_t address) -> std::uint32_t { return retail<std::uint8_t>(address); },
-                              [](std::uint32_t address) -> std::uint32_t { return retail<std::uint32_t>(address); }, game_options().unlock_levels);
+                              [](std::uint32_t address) -> std::uint32_t {
+                                  if (address == kBlood && retail<std::uint8_t>(kMatch) != 0) {   // a match (Horse) borrows the words and leaves them 0: no cheat of the player's
+                                      return 1;
+                                  }
+                                  return retail<std::uint32_t>(address);
+                              }, game_options().unlock_levels);
 }
 
 std::uint64_t cheats_on() { return runtime::host_options().cheats_off ? 0 : cheats::on_now(cheats_state()) | g_used; }
