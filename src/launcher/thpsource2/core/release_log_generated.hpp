@@ -10,6 +10,17 @@ struct BundledRelease {
 };
 
 inline constexpr BundledRelease kBundledReleases[] = {
+    {"v1.3.3", "2026-12-27", R"NOTES(## 🎮 Cheats
+
+- Toggle individual cheats on/off for Classic Mode in the launcher: Settings > Gameplay > Cheats. These are the original game's cheats and are never written to your save
+- Not available in Arcade Mode yet
+
+## 🛹 Careers and tricks
+
+- Better isolation between Classic Mode and Arcade Mode careers and skaters, to prevent bugs, and fixed a few on the way
+- Fixed Custom Skater careers that wouldn't load (#27). Your save was never damaged
+- Arcade Mode no longer uses your Custom Skater's Classic Mode tricks. To copy them over: Settings > Player > Edit Tricks > Load from career
+)NOTES"},
     {"v1.3.2", "2026-12-27", R"NOTES(# THPSource2 v1.3.2
 
 A small update. No game files are included. You still need your own copy of THPS2 for PC.
