@@ -85,9 +85,8 @@ THPSource2 is a full decompilation of the PC version of THPS2, rebuilt to run na
 
 **Everything else**
 
-- **100+ trophies**, leaderboards and progress for every level and skater
+- **Nearly 200 trophies**, leaderboards and progress for every level and skater
 - **Controllers** work without setup, with Xbox, PlayStation or original PS1 button icons
-- **Mod Support:** replace the game's files with your own
 
 ## The games
 
