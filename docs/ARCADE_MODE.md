@@ -241,7 +241,7 @@ The main menu's line is PROGRESS now ("Progress" below), status 0x46.
     copied stays: neither file says which mode a goal came from. A fresh Arcade career: `arcade_career.tsv` (and `arcade_career4.tsv`) taken out of `Saves`. Shared still: the created skaters' names and
     looks, the scores, the stats (gaps found, PROGRESS's GAPS too), the trophies, and the launcher's Progress, which counts both careers together. Headless: `qs/arcade_two_careers.sh`.
     **Tricks never cross (2026-12-27, the person's ask):** Classic Mode's are edited in the game and live in the `.SAV`; Arcade's are the launcher's trick set, or the skater's own. A created
-    skater's name, looks and parts still come from the newest `.SAV` (`load_saved_custom_skaters`), the binding blocks (record +0xcc, staging +0x1c68) do not.
+    skater's name, looks and parts still come from the newest `.SAV` (`load_saved_custom_skaters`), the binding blocks (record +0xcc, staging +0x1c68) do not. The player can copy them by hand: Edit Tricks > Load from career... (`docs/launcher/trick-sets.md`).
     **Stats never cross (2026-12-26, the person's ask):** Arcade's career in memory has every
     skater at 10 (`write_max_stats`, `write_arcade_stats`), so no `.SAV` may be written from it: `user_file_locked` holds under `OT_ARCADE` too (it asked for `OT_QUICK_START` alone, which the launcher leaves empty for Arcade).
   - **Cheats (2026-12-24).** From the poll a cheat is on, a CAREER run keeps nothing (`CareerRun::cheat`, as THPS4's); what it got before stays. The goals screen says "A CHEAT WAS ON: GOALS AFTER IT ARE NOT KEPT"

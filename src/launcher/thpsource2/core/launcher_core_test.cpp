@@ -4399,6 +4399,52 @@ void test_trick_sets(const char* tricks_bin) {
         (void)catalog->block(catalog->skater_set(skater), &problems);
         CHECK(problems.empty());
     }
+    {   // Classic Mode's edited tricks: a new career's save lists nobody; the edited are listed by name, and nothing for a damaged file
+        std::vector<std::uint8_t> save(0x200 + 0x1dc4);
+        save[0] = 'S', save[1] = 'C', save[0x201] = 0x15, save[0x202] = 0x10;
+        const auto put = [&save](std::size_t at, const std::array<std::uint8_t, kTrickBlockSize>& tricks) {
+            std::copy(tricks.begin(), tricks.end(), save.begin() + static_cast<std::ptrdiff_t>(0x200 + at));
+        };
+        const auto record = [](std::size_t skater) { return 4 + skater * 0x104 + 0xcc; };
+        for (int skater = 0; skater < 20; ++skater) {
+            put(record(static_cast<std::size_t>(skater)), catalog->block(catalog->skater_set(skater)));
+        }
+        // the third style's own, as the game's fresh save has it (image +0x1c28)
+        std::array<std::uint8_t, kTrickBlockSize> third;
+        third.fill(0xff);
+        const std::uint8_t rows[] = {0x13, 0x01, 0x0a, 0x02, 0x0e, 0x0f, 0x14, 0x1b, 0x23, 0x31, 0x15, 0x18, 0x22, 0x1a, 0x17, 0x16, 0x09, 0x1e, 0x33, 0x3a, 0x25, 0x1c};
+        std::copy(std::begin(rows), std::end(rows), third.begin());
+        third[0x2b] = 0x67, third[0x2c] = 0x68, third[0x2d] = 0x11, third[0x30] = 0x22, third[0x31] = 0x05, third[0x32] = 0x1c;
+        put(0x1c28, third);
+        CHECK(catalog->career_tricks(save).empty());
+        TrickSet swapped = hawk;   // the same specials in other slots: not an edit
+        std::swap(swapped.specials[0], swapped.specials[1]);
+        put(record(0), catalog->block(swapped));
+        CHECK(catalog->career_tricks(save).empty());
+        TrickSet bob = catalog->skater_set(1), own = catalog->skater_set(14);
+        bob.combos[12].clear();
+        own.specials[0] = {"Right,Down+Grab", "the 900"};
+        put(record(1), catalog->block(bob));
+        put(record(14), catalog->block(own));
+        third[12] = 0xff;
+        put(0x1c28, third);
+        const std::string typed = "[MY GUY]";
+        std::copy(typed.begin(), typed.end(), save.begin() + 0x200 + 0x1a20 + 0x80);
+        const auto edited = catalog->career_tricks(save);
+        CHECK(edited.size() == 3 && edited[0].skater == "Tony Hawk (Style C)" && edited[1].skater == "Bob Burnquist" && edited[2].skater == "[MY GUY]");
+        CHECK(edited.size() == 3 && edited[1].set.combos == bob.combos && edited[2].set.name == "MY GUY" && edited[2].set.specials == own.specials);
+        CHECK(edited.size() == 3 && catalog->block(edited[2].set) == catalog->block(own));
+        const fs::path folder = fs::temp_directory_path() / "ot_career_tricks";
+        fs::remove_all(folder);
+        fs::create_directories(folder);
+        std::ofstream(folder / "THPS2 CAREER- MINE.SAV", std::ios::binary).write(reinterpret_cast<const char*>(save.data()), static_cast<std::streamsize>(save.size()));
+        std::ofstream(folder / "SHORT.SAV", std::ios::binary) << "SC";
+        const auto files = load_career_tricks(folder, *catalog);
+        CHECK(files.size() == 1 && files[0].name == "MINE" && files[0].skaters.size() == 3 && load_career_tricks(folder / "none", *catalog).empty());
+        fs::remove_all(folder);
+        save[0x201] = 0x16;
+        CHECK(catalog->career_tricks(save).empty() && catalog->career_tricks({}).empty());
+    }
     // what does not fit is left out, with a line each
     TrickSet wrong;
     wrong.combos[0] = "kickflip";       // a flip on a lip combination

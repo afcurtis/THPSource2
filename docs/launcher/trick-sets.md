@@ -20,6 +20,9 @@ career's records are never written in a quick start (the save lock above), so no
   special on Grind was offered for a day on 2026-12-05 and never started: the game keeps a sequence ending in Grind in the grind button's slot, `+0x29dc`
   (`TrickScript_QueueStart`, `0x00492290`), which only a rail or lip starts); a special trick is on one slot only and a
   special combination holds one special. A trick is on one row of the set only: each list greys a trick another row or special holds ("already in set").
+- **Load from career...** (2026-12-27, the person's ask; under Start from): one way, `load_career_tricks` reads every `Saves\*.SAV` as the box opens (newest first) and lists only the skaters whose tricks differ from a
+  new career's (`TrickCatalog::career_tricks`; which slot a special is in does not count), with a line when there is none. The block is the career record's (`+0xcc`), not the creator's staging copy (image +0x1c68, stale after the first edit); Tony Hawk's third style has its own
+  (image +0x1c28, "Style C"). **New set** names it after the skater (a created skater's typed name), **Replace this set** keeps locked tricks. Never a link: Classic's later edits need another load. `--page tricks:career` opens it.
 - **Locks**: a padlock left of each dropdown (every Flip, Grab and Lip row and each special slot) locks it: its dropdowns and the slot's X are greyed, and
   Shuffle, Clear and Start from keep it. Stored as the set's `Locked` key (`Up+Flip|Special2`). The game's requirement for the hidden characters' tricks is met by a quick start, which opens every skater, so every trick of
   TRICKS.BIN is offered (105, 54 of them specials); buying does not apply. Each trick shows its base score, "Kickflip (100)", "The 900 (8,000)" (`TrickInfo::points`: the

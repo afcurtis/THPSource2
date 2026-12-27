@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -78,6 +79,16 @@ struct TrickSet {
     bool operator==(const TrickSet&) const = default;
 };
 
+// The tricks edited in Classic Mode, read from its career saves (Edit Tricks' "Load from career...")
+struct CareerTricks {
+    std::string skater;   // "Bob Burnquist", a created skater's own name, "Tony Hawk (Style C)": his third style has tricks of its own
+    TrickSet set;         // named after the skater, by a name a set can have
+};
+struct CareerTrickFile {
+    std::string name;     // the save's, as the player typed it: "MY CAREER"
+    std::vector<CareerTricks> skaters;
+};
+
 class TrickCatalog {
 public:
     // TRICKS.BIN as the game reads it (Data\Unpacked\data\data\TRICKS.BIN once the game files are unpacked)
@@ -106,6 +117,8 @@ public:
     std::vector<int> skater_games(int skater) const;
     // The skater's tricks in that game, from the disc's key stream. What THPS2's buttons cannot hold goes to the nearest free ones, a line in `notes` for each
     TrickSet skater_set(int skater, int game, std::vector<std::string>* notes = nullptr) const;
+    // The skaters of a career save (a .SAV's bytes) whose tricks are not the ones a new career gives them; none for a replay, a park or a damaged file
+    std::vector<CareerTricks> career_tricks(std::span<const std::uint8_t> save) const;
     // The binding block the game takes (OT_QUICK_TRICKS, as 106 hex digits): what does not fit, an unknown name, a special used twice and a special combination
     // used twice are left out, each with a line in `problems`
     std::array<std::uint8_t, kTrickBlockSize> block(const TrickSet& set, std::vector<std::string>* problems = nullptr) const;
@@ -127,6 +140,8 @@ public:
 private:
     std::vector<TrickInfo> tricks_;
     std::vector<TrickSet> skater_sets_;   // 20, from the key streams
+    TrickSet third_style_set_;            // Tony Hawk's third style's (section 6)
+    TrickSet set_of_block(std::span<const std::uint8_t> block) const;   // a binding block of THPS2's as a set
     struct GameSet {
         int skater = 0, game = 0;
         TrickSet set;
@@ -140,6 +155,9 @@ private:
     void add_thps1_sets();
     void add_game_set(int skater, int game, const std::vector<opentony::runtime::trick_list::Binding>& stream, std::vector<std::string> notes);
 };
+
+// Every career save of the folder that has edited tricks, the newest file first. Read only
+std::vector<CareerTrickFile> load_career_tricks(const std::filesystem::path& saves, const TrickCatalog& catalog);
 
 // The Grinds page is not offered: every set has Up, Up + Grind Nosebluntslide and Down, Down + Grind Bluntslide (the read, a skater's set and the block all apply it)
 constexpr std::string_view kFixedUpUpGrind = "nosebluntslide";

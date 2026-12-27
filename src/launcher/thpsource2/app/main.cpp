@@ -1234,6 +1234,8 @@ private:
     int split_edit_player = -1;     // the Split Screen player whose Edit Tricks opened the editor (-1: the Quick Start page's)
     std::string split_edit_saved_set;   // the Quick Start page's trick set while that editor is open
     int trick_start_skater = 0;    // Edit Tricks' "Start from" skater
+    std::vector<thpsource2::CareerTrickFile> career_tricks;   // "Load from career...": the saves with edited tricks, read as its box opens
+    std::size_t career_file = 0, career_skater = 0;           // the one chosen there
     int trick_from_skater = 0;     // the skater and game just picked there, while it asks (start_set_from)
     int trick_from_game = 2;
     int trick_start_game = 2;      // and the game whose tricks of theirs, when there is a choice
@@ -4471,9 +4473,9 @@ private:
             page.clear();
             view = View::Settings;
             settings_tab_request = 0;
-        } else if (page == "tricks" || page == "specials" || page == "tricks:list") {   // --page tricks, --page specials: the Tricks tab on its first page or its
+        } else if (page == "tricks" || page == "specials" || page == "tricks:list" || page == "tricks:career") {   // --page tricks, --page specials: the Tricks tab on its first page or its
             trick_page_request = page == "specials" ? static_cast<int>(TrickPage::Special) : 0;      // Specials (tricks:list: with the first trick's list open)
-            list_request = page.find(':') != std::string::npos ? "tricks" : "";
+            list_request = page == "tricks:career" ? "careertricks" : page == "tricks:list" ? "tricks" : "";   // (tricks:career: "Load from career...")
             page.clear();
             open_trick_editor();
         } else if (page == "decks" || page == "decks2") {   // --page decks: the deck page (Arcade's skater); decks2: Split Screen's player two
@@ -4657,7 +4659,7 @@ private:
             return;
         }
         if (view == View::Tricks) {   // the Tricks row's Edit Tricks: the trick sets' editor, a page of its own
-            page_title("Edit Tricks", "For Arcade Mode and Split Screen. Classic Mode uses each skater's own tricks.");
+            page_title("Edit Tricks", "For Arcade Mode only. For Classic Mode please edit within Classic Mode.");
             page_area("##trickspage", &App::tricks_page);
             if (back_pressed()) {
                 go_home();
@@ -11425,7 +11427,9 @@ private:
         trick_start_skater = trick_from_skater;
         trick_start_game = trick_from_game;
         trick_notes.clear();
-        TrickSet own = trick_catalog->skater_set(trick_start_skater, trick_start_game, &trick_notes);
+        replace_unlocked(set, trick_catalog->skater_set(trick_start_skater, trick_start_game, &trick_notes));
+    }
+    static void replace_unlocked(TrickSet& set, const TrickSet& own) {
         for (std::size_t k = 0; k < kTrickCombos; ++k) {
             if (!set.combo_locked[k]) {
                 set.combos[k] = own.combos[k];
@@ -11436,6 +11440,73 @@ private:
                 set.specials[k] = own.specials[k];
             }
         }
+    }
+
+    // Edit Tricks' "Load from career...": the tricks a skater was given in Classic Mode, copied into a new set or this one. Only skaters whose tricks were edited
+    // are listed (Start from has everyone's own). The saves are only read
+    void career_tricks_popup(TrickSet*& set) {
+        if (!ImGui::BeginPopupModal("Load from career", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+            return;
+        }
+        const float width = px(520.0f), gap = ImGui::GetStyle().ItemSpacing.x;
+        const bool none = career_tricks.empty();
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+        ImGui::TextUnformatted(none ? "No edited tricks found in your career saves." : "Skaters whose tricks you edited in Classic Mode:");
+        ImGui::PopTextWrapPos();
+        ImGui::Spacing();
+        if (!none) {
+            std::size_t rows = career_tricks.size();
+            for (const auto& file : career_tricks) {
+                rows += file.skaters.size();
+            }
+            const float line = ImGui::GetTextLineHeightWithSpacing();
+            ImGui::BeginChild("##careers", ImVec2(width, line * (static_cast<float>(std::min<std::size_t>(rows, 12)) + 0.5f) + ImGui::GetStyle().WindowPadding.y * 2.0f),
+                              ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened);
+            for (std::size_t f = 0; f < career_tricks.size(); ++f) {
+                ImGui::PushID(static_cast<int>(f));
+                ImGui::TextColored(kDim, "%s", career_tricks[f].name.c_str());
+                ImGui::Indent(px(14.0f));
+                for (std::size_t k = 0; k < career_tricks[f].skaters.size(); ++k) {
+                    ImGui::PushID(static_cast<int>(k));
+                    const bool chosen = career_file == f && career_skater == k;
+                    if (ImGui::Selectable(career_tricks[f].skaters[k].skater.c_str(), chosen, ImGuiSelectableFlags_NoAutoClosePopups)) {
+                        career_file = f;
+                        career_skater = k;
+                    }
+                    if (chosen && ImGui::IsWindowAppearing()) {
+                        ImGui::SetItemDefaultFocus();
+                    }
+                    ImGui::PopID();
+                }
+                ImGui::Unindent(px(14.0f));
+                ImGui::PopID();
+            }
+            ImGui::EndChild();
+            ImGui::Spacing();
+            const TrickSet& own = career_tricks[career_file].skaters[career_skater].set;
+            const float third = (width - gap * 2.0f) / 3.0f;
+            if (button("New set", "Creates a set with these tricks, named after the skater.", third)) {
+                TrickSet made = own;
+                made.name = unused_trick_set_name(own.name);
+                trick_sets.push_back(made);
+                settings.quick_trick_set = made.name;
+                set = trick_set_named(made.name);
+                trick_notes.clear();
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine();
+            if (button("Replace this set", "Replaces the tricks in the open set. Locked tricks are kept. This can't be undone.", third) && set != nullptr) {
+                replace_unlocked(*set, own);
+                trick_notes.clear();
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine();
+        }
+        if (ImGui::Button(none ? "OK" : "Cancel", ImVec2(none ? px(140.0f) : (width - gap * 2.0f) / 3.0f, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
+            (!ImGui::IsWindowAppearing() && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false))) {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
     }
 
     void tricks_page() {
@@ -11558,6 +11629,14 @@ private:
             indent_to_control();
             dim_wrapped(note.c_str());
         }
+        indent_to_control();
+        if (button("Load from career...", "Copies the tricks you edited for a skater in Classic Mode. The career save isn't changed.") || list_request == "careertricks") {
+            list_request.clear();
+            career_tricks = thpsource2::load_career_tricks(where.saves(), *catalog);
+            career_file = career_skater = 0;
+            ImGui::OpenPopup("Load from career");
+        }
+        career_tricks_popup(set);
         if (!catalog->import_error().empty()) {
             indent_to_control();
             dim_wrapped("The tricks of an added disc couldn't be read. Add the disc again in Settings.");

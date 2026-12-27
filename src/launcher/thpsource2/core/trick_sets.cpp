@@ -3,6 +3,7 @@
 #include "ps1_assets.hpp"
 #include "settings.hpp"
 
+#include "launcher/career_saves.hpp"
 #include "runtime/level_set.hpp"
 #include "runtime/new_skaters.hpp"
 #include "runtime/style_models.hpp"
@@ -225,23 +226,11 @@ std::optional<TrickCatalog> TrickCatalog::from_image(std::vector<std::uint8_t> i
             rt::RetailImage config(rt::kTrickConfigSize);
             const std::array<std::uint8_t, 10> costs{};
             rt::trick_config_initialize_character(db, image, config, skater, costs, false);
-            const std::uint8_t* block = config.bytes().data() + rt::kConfigBindings;
-            TrickSet set;
-            for (std::size_t k = 0; k < kTrickCombos; ++k) {
-                if (block[k] < catalog.tricks_.size()) {
-                    set.combos[k] = catalog.tricks_[block[k]].name;
-                }
-            }
-            std::size_t slot = 0;
-            for (std::size_t k = 0; k < kSpecialSlots; ++k) {
-                const std::uint8_t record = block[rt::kBindingSpecialRecords + k];
-                const std::uint8_t combo = block[rt::kBindingSpecialCombos + k];
-                if (record < catalog.tricks_.size() && combo < kSpecialCombos) {
-                    set.specials[slot++] = {special_trick_combos()[combo].key, catalog.tricks_[record].name};
-                }
-            }
-            catalog.skater_sets_.push_back(std::move(set));
+            catalog.skater_sets_.push_back(catalog.set_of_block(std::span(config.bytes()).subspan(rt::kConfigBindings, kTrickBlockSize)));
         }
+        std::array<std::uint8_t, kTrickBlockSize> third{};
+        rt::trick_apply_character_bindings(db, image, rt::trick_section_offset(image, rt::kSectionAlternateKeys), third, 0);
+        catalog.third_style_set_ = catalog.set_of_block(third);
     } catch (const std::exception& e) {
         error = std::string("TRICKS.BIN cannot be read: ") + e.what();
         return std::nullopt;
@@ -252,6 +241,109 @@ std::optional<TrickCatalog> TrickCatalog::from_image(std::vector<std::uint8_t> i
     }
     catalog.base_count_ = catalog.tricks_.size();
     return catalog;
+}
+
+TrickSet TrickCatalog::set_of_block(std::span<const std::uint8_t> block) const {
+    const std::size_t known = base_count_ != 0 ? base_count_ : tricks_.size();   // (0 while from_image makes the list)
+    TrickSet set;
+    for (std::size_t k = 0; k < kTrickCombos; ++k) {
+        if (block[k] < known) {
+            set.combos[k] = tricks_[block[k]].name;
+        }
+    }
+    std::size_t slot = 0;
+    for (std::size_t k = 0; k < kSpecialSlots; ++k) {
+        const std::uint8_t record = block[rt::kBindingSpecialRecords + k];
+        const std::uint8_t combo = block[rt::kBindingSpecialCombos + k];
+        if (record < known && combo < kSpecialCombos) {
+            set.specials[slot++] = {special_trick_combos()[combo].key, tricks_[record].name};
+        }
+    }
+    return set;
+}
+
+std::vector<CareerTricks> TrickCatalog::career_tricks(std::span<const std::uint8_t> save) const {
+    namespace image = opentony::stats::save_image;
+    constexpr std::size_t kHeader = 0x200, kThirdStyle = 0x1c28, kCustom = 0x1a20, kCustomStride = 0x80, kCustomName = 16;
+    std::vector<CareerTricks> out;
+    if (save.size() < kHeader + image::kSize || save[0] != 'S' || save[1] != 'C' || !opentony::stats::career_image_usable(save.subspan(kHeader))) {
+        return out;
+    }
+    const std::span<const std::uint8_t> career = save.subspan(kHeader);
+    const auto add = [&](std::size_t at, const TrickSet& given, const std::string& skater) {
+        CareerTricks one{skater, set_of_block(career.subspan(at, kTrickBlockSize))};
+        apply_fixed_grinds(one.set);
+        // compared as the player sees them: the slot a special is in does not matter
+        const auto tricks_of = [](TrickSet set) {
+            apply_fixed_grinds(set);
+            std::vector<std::pair<std::string, std::string>> specials;
+            for (const TrickSet::Special& special : set.specials) {
+                specials.emplace_back(special.combo, special.trick);
+            }
+            std::sort(specials.begin(), specials.end());
+            return std::pair(set.combos, specials);
+        };
+        if (tricks_of(one.set) == tricks_of(given)) {
+            return;
+        }
+        std::string name = skater;
+        std::erase_if(name, [](char c) { return c == '[' || c == ']'; });
+        name = trim(name);
+        one.set.name = trick_set_name_valid(name) ? name : "Custom Skater";
+        out.push_back(std::move(one));
+    };
+    for (std::size_t skater = 0; skater < skater_sets_.size(); ++skater) {
+        std::string name = skater_label(static_cast<int>(skater));
+        if (skater_is_custom(static_cast<int>(skater))) {
+            const std::span<const std::uint8_t> typed = career.subspan(kCustom + (skater - 13) * kCustomStride, kCustomName);
+            std::string own;
+            for (std::size_t k = 0; k < typed.size() && typed[k] != 0; ++k) {
+                own += typed[k] >= 0x20 && typed[k] < 0x7f ? static_cast<char>(typed[k]) : '?';
+            }
+            own = trim(own);
+            name = own.empty() ? name : own;
+        }
+        add(image::kRecords + skater * image::kStride + rt::kConfigBindings, skater_sets_[skater], name);
+        if (skater == 0) {
+            add(kThirdStyle, third_style_set_, name + " (Style C)");
+        }
+    }
+    return out;
+}
+
+std::vector<CareerTrickFile> load_career_tricks(const std::filesystem::path& saves, const TrickCatalog& catalog) {
+    std::vector<std::pair<std::filesystem::file_time_type, CareerTrickFile>> found;
+    std::error_code error;
+    for (std::filesystem::directory_iterator it(saves, error), end; !error && it != end; it.increment(error)) {
+        const std::filesystem::path ext = it->path().extension();
+        std::error_code skip;
+        if ((ext != ".SAV" && ext != ".sav" && ext != ".Sav") || !it->is_regular_file(skip)) {
+            continue;
+        }
+        std::ifstream in(it->path(), std::ios::binary);
+        std::vector<std::uint8_t> bytes(0x200 + opentony::stats::save_image::kSize);
+        if (!in.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()))) {
+            continue;
+        }
+        CareerTrickFile file;
+        file.skaters = catalog.career_tricks(bytes);
+        if (file.skaters.empty()) {
+            continue;
+        }
+        const std::u8string stem = it->path().stem().u8string();
+        file.name.assign(stem.begin(), stem.end());
+        constexpr std::string_view kPrefix = "THPS2 CAREER- ";   // the game's own start of the name
+        if (file.name.size() > kPrefix.size() && file.name.starts_with(kPrefix)) {
+            file.name.erase(0, kPrefix.size());
+        }
+        found.emplace_back(it->last_write_time(skip), std::move(file));
+    }
+    std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    std::vector<CareerTrickFile> out;
+    for (auto& [time, file] : found) {
+        out.push_back(std::move(file));
+    }
+    return out;
 }
 
 std::optional<TrickCatalog> TrickCatalog::load(const std::filesystem::path& tricks_bin, const std::filesystem::path& sk2anim, const std::filesystem::path& imported,
