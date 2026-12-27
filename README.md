@@ -11,16 +11,16 @@ THPSource2 is a full decompilation of the PC version of THPS2, rebuilt to run na
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/readme-thps1-warehouse.gif" alt="Skating the Warehouse from THPS1 and smashing into its secret room"></td>
-<td width="50%"><img src="docs/images/readme-thps2-nyc.gif" alt="A grind combo in THPS2's New York City at sunset, ended by a taxi"></td>
+<td width="50%"><img src="docs/images/readme-thps1-warehouse.webp" alt="Skating the Warehouse from THPS1 and smashing into its secret room"></td>
+<td width="50%"><img src="docs/images/readme-thps2-nyc.webp" alt="A grind combo in THPS2's New York City at sunset, ended by a taxi"></td>
 </tr>
 <tr>
 <td><b>THPS1</b> · Warehouse</td>
 <td><b>THPS2</b> · New York City</td>
 </tr>
 <tr>
-<td><img src="docs/images/readme-thps3-foundry.gif" alt="Spider-Man skating the Foundry from THPS3"></td>
-<td><img src="docs/images/readme-thps4-college.gif" alt="A long manual and grind combo across College from THPS4 at night"></td>
+<td><img src="docs/images/readme-thps3-foundry.webp" alt="Spider-Man skating the Foundry from THPS3"></td>
+<td><img src="docs/images/readme-thps4-college.webp" alt="A long manual and grind combo across College from THPS4 at night"></td>
 </tr>
 <tr>
 <td><b>THPS3</b> · Foundry</td>
@@ -37,8 +37,8 @@ THPSource2 is a full decompilation of the PC version of THPS2, rebuilt to run na
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/readme-menu-classic.gif" alt="The original THPS2 main menu, a spinning skateboard wheel"></td>
-<td width="50%"><img src="docs/images/readme-menu-arcade.gif" alt="Arcade Mode's menu, over a live New York City"></td>
+<td width="50%"><img src="docs/images/readme-menu-classic.webp" alt="The original THPS2 main menu, a spinning skateboard wheel"></td>
+<td width="50%"><img src="docs/images/readme-menu-arcade.webp" alt="Arcade Mode's menu, over a live New York City"></td>
 </tr>
 <tr>
 <td><b>Classic Mode.</b> THPS2 as you remember it: the wheel menu, career and saves, with your settings applied.</td>
@@ -50,8 +50,8 @@ THPSource2 is a full decompilation of the PC version of THPS2, rebuilt to run na
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/readme-golf-cart.gif" alt="The golf cart driving off a ledge and flipping in the air"></td>
-<td width="50%"><img src="docs/images/readme-first-person.gif" alt="Skating a half-pipe and grinding in first person"></td>
+<td width="50%"><img src="docs/images/readme-golf-cart.webp" alt="The golf cart driving off a ledge and flipping in the air"></td>
+<td width="50%"><img src="docs/images/readme-first-person.webp" alt="Skating a half-pipe and grinding in first person"></td>
 </tr>
 <tr>
 <td><b>Drive the School II golf cart</b> on any level in Arcade Mode's Free Skate.</td>
@@ -94,7 +94,7 @@ THPS2 is the only one you need. Add any of the other discs you own to add their 
 
 | Game | What you need | What you get |
 |---|---|---|
-| **THPS1** | Dreamcast disc | Its levels and skaters, decks, songs and movies |
+| **THPS1** | Dreamcast disc | Every level and its career, skaters, decks, songs and movies |
 | **THPS2** | PC version (required) | The original game, plus its levels in Arcade Mode and Split Screen |
 | **THPS3** | PlayStation disc | Every level and its career, Bam Margera and Wolverine, tricks, decks, songs and movies |
 | **THPS4** | PlayStation disc | Every level, the free-roam career, a clown and a chef, tricks, decks, songs and movies |
@@ -143,6 +143,11 @@ widescreen, a CRT filter, anti-aliasing, ambient occlusion and more.
 If the game crashes, the launcher's **Report on GitHub** button zips the logs and opens the bug report form: drag the zip in. Nothing is sent
 for you. For anything else, [open an issue](https://github.com/afcurtis/THPSource2/issues/new?template=bug.md) and attach the logs from
 `Logs/runs`. Ideas are welcome in [Discussions](https://github.com/afcurtis/THPSource2/discussions).
+
+## Build it or help out
+
+The code is C++ and builds on Linux, or on Windows through WSL2. Start with the [build guide](docs/BUILDING.md), then the
+[developer guide](docs/DEVELOPING.md) for how the code is laid out. [CONTRIBUTING.md](CONTRIBUTING.md) covers pull requests.
 
 ## Credits
 
