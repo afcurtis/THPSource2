@@ -61,11 +61,11 @@ THPSource2 is a full decompilation of the PC version of THPS2, rebuilt to run na
 
 **Modes**
 
-- **Speed Run:** get every goal on a level as fast as you can, with split times against your best
-- **Gap Attack:** two minutes, and only gaps score. Every gap glows so you can hunt them down
+- **New Speed Run Mode:** get every goal on a level as fast as you can, with split times against your best
+- **New Gap Attack Mode:** two minutes, and only gaps score. Every gap glows so you can hunt them down
 - **A career for every game**, including THPS4's free-roam goals with no two-minute clock
-- **Split Screen** on all four games' levels, with two new modes: Combo Duel and Gap Hunt
-- **Park Editor:** parks up to 100x100, stacks up to 10 high, 32 gaps, and undo
+- **New Local Split Screen** on all four games' levels, with two new modes: Combo Duel and Gap Hunt
+- **Enhanced Park Editor:** parks up to 100x100, stacks up to 10 high, 32 gaps, and undo
 
 **Skating**
 
@@ -87,19 +87,18 @@ THPSource2 is a full decompilation of the PC version of THPS2, rebuilt to run na
 
 - **100+ trophies**, leaderboards and progress for every level and skater
 - **Controllers** work without setup, with Xbox, PlayStation or original PS1 button icons
-- **Mods:** replace the game's files with your own
-- **Native Linux version**
+- **Mod Support:** replace the game's files with your own
 
 ## The games
 
-THPS2 is the one you need. Add any of the other discs you own and their levels, skaters and songs join it.
+THPS2 is the only one you need. Add any of the other discs you own to add their levels, skaters and soundtracks.
 
 | Game | What you need | What you get |
 |---|---|---|
-| **THPS1** | Dreamcast disc (optional) | Its levels and skaters, decks, songs and movies |
+| **THPS1** | Dreamcast disc | Its levels and skaters, decks, songs and movies |
 | **THPS2** | PC version (required) | The original game, plus its levels in Arcade Mode and Split Screen |
-| **THPS3** | PlayStation disc (optional) | Every level and its career, Bam Margera and Wolverine, tricks, decks, songs and movies |
-| **THPS4** | PlayStation disc (optional) | Every level, the free-roam career, a clown and a chef, tricks, decks, songs and movies |
+| **THPS3** | PlayStation disc | Every level and its career, Bam Margera and Wolverine, tricks, decks, songs and movies |
+| **THPS4** | PlayStation disc | Every level, the free-roam career, a clown and a chef, tricks, decks, songs and movies |
 
 ## Get playing
 
@@ -109,8 +108,7 @@ THPS2 is the one you need. Add any of the other discs you own and their levels, 
    installer, a `.zip` or a whole folder all work.
 3. Pick **Arcade Mode** or **Classic Mode**. Drop your other discs on the window whenever you like.
 
-You need the English PC version of THPS2, either the original 2000 release or the Activision Value re-release. German and Korean releases are
-not supported yet. Disc formats and everything else are in the [player's guide](docs/PLAYING.md).
+You need the English PC version of THPS2, either the original 2000 release or the Activision Value re-release. Disc formats and everything else are in the [player's guide](docs/PLAYING.md).
 
 ## Old school or new
 
@@ -141,10 +139,6 @@ widescreen, a CRT filter, anti-aliasing, ambient occlusion and more.
 </tr>
 </table>
 
-Settings, progress, trophies, leaderboards and each disc's movies and music are all in one place. It works with Xbox, PlayStation and other
-controllers, takes your own music folder, and keeps everything in one portable folder. It also fixes a few of the original's rough edges, such
-as crashes in busy scenes and timer and stereo bugs.
-
 ## Something wrong, or a good idea?
 
 If the game crashes, the launcher's **Report on GitHub** button zips the logs and opens the bug report form: drag the zip in. Nothing is sent
@@ -153,8 +147,8 @@ for you. For anything else, [open an issue](https://github.com/afcurtis/THPSourc
 
 ## Credits
 
-- **[OpenTony](https://github.com/tritao/OpenTony)** by João Matos (tritao). THPSource2 is based on it and continues its work.
-- **PARTYMOD for THPS2** by PARTYMANX: the launcher's settings, and the THPS1 levels' data, come from it.
+- **[OpenTony](https://github.com/tritao/OpenTony)** by João Matos (tritao). THPSource2 is built on its foundation.
+- **PARTYMOD for THPS2** by PARTYMANX: a helpful guide to modding THPS2 PC.
 - **thps2-tools** by JayFoxRox, the **THPS2 Cumulative Patch** and **thps2-demo-decomp**: research and cross-checks.
 - **SDL3**, **Dear ImGui**, **FFmpeg**, **zlib** and **llvm-mingw**.
 
