@@ -406,7 +406,12 @@ std::uint32_t OptionsScreen::menu_construct(std::uint32_t self) {
 }
 
 // 0x00482450: whether any cheat is unlocked.
-bool OptionsScreen::cheats_available() { return static_cast<std::int32_t>(engine_value(0x00416de0)) > 0; }
+bool OptionsScreen::cheats_available() {
+    if (host_options().cheats_menu || host_options().cheats_off) {   // not retail: the menu has cheats that need no earning; outside Classic Mode there are none
+        return host_options().cheats_menu;
+    }
+    return static_cast<std::int32_t>(engine_value(0x00416de0)) > 0;
+}
 
 std::uint32_t OptionsScreen::menu_delete(std::uint32_t self, std::uint32_t flag) {
     menu_destroy(self);

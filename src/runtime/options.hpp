@@ -127,6 +127,13 @@ public:
     // ---- the cheats page ----
     std::uint32_t cheats_construct(std::uint32_t self, std::uint32_t font, std::uint32_t arrow_a, std::uint32_t arrow_b);   // 0x004885d0
     std::uint32_t cheats_delete(std::uint32_t self, std::uint32_t flag);                             // 0x00488d50
+    void cheats_add_rows(std::uint32_t self, std::uint32_t& count);   // not retail (host_options.hpp cheats_menu), as the ones below
+    void cheats_add_question(std::uint32_t self);
+    std::uint32_t cheats_row(std::uint32_t self, std::uint32_t id);
+    void cheats_show_stats(std::uint32_t self, std::uint32_t level);
+    void cheats_ask(std::uint32_t self, std::uint32_t id);
+    void cheats_say(std::uint32_t self, const std::string& name, const std::string& line, bool question);
+    std::string cheats_do(std::uint32_t id);
     void cheats_destroy(std::uint32_t self);                                                         // 0x00488d70
     void cheats_update(std::uint32_t self);                                                          // 0x00488e30
     void cheats_draw(std::uint32_t self, std::int32_t x, std::int32_t y);                            // 0x00488e40

@@ -1535,6 +1535,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_VEHICLE_SOUND_FIX", "1");   // cars sharing a sound no longer restart it every frame (standalone_audio.cpp); no menu entry: there is no reason to want the stutter
     env.emplace_back("OT_RETAIL_FIXES", "1");        // the retail game's other mistakes corrected (runtime/host_options.hpp retail_fixes); no menu entry, for the same reason
     env.emplace_back("OT_CHEAT_BANNER", "1");        // "CHEATS ACTIVE" with a cheat on (kits' standalone_cheats.cpp); no menu entry
+    env.emplace_back("OT_CHEATS_MENU", "1");         // the game's Options > Cheats has every cheat (runtime/host_options.hpp cheats_menu); no menu entry
     env.emplace_back("OT_PARK_UNLIMITED", "1");      // the park editor without its piece limit or budget bar (runtime/host_options.hpp park_unlimited); no menu entry
     env.emplace_back("OT_TRICK_TIPS", s.trick_tips ? "1" : "0");   // Display > HUD's Trick tips, every launch (standalone_options.cpp); the game's Display Options is greyed
     std::string unlock;

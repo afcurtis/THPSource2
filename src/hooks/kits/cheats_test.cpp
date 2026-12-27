@@ -64,6 +64,20 @@ ct::State with(Id id, std::uint32_t v) {
 bool stops(const ct::State& state) { return ct::stops_scores(state, ct::on_now(state)); }
 std::string said(const ct::State& state) { return cb::text_of(state, ct::on_now(state)).names; }
 
+// The game's own menu, below its 17 rows
+void test_menu() {
+    std::string rows;
+    for (const ct::Cheat& cheat : ct::kCheats) {
+        CHECK(std::string(cheat.name).size() < 0x1f);   // a row of the game's menus holds 31 letters, a switch's name also its colon
+        if (ct::menu_row(cheat)) {
+            rows += std::string(rows.empty() ? "" : ", ") + cheat.name;
+        }
+    }
+    CHECK(rows == "10x trick points, Jetpack, Low gravity, Fast game, No blood, All stats, All levels, Secret names, All skaters, $5,000, All gaps, Finish career, Finish every career");
+    CHECK(ct::next_stat_level(0, false) == 0 && ct::next_stat_level(0, true) == 5 && ct::next_stat_level(9, true) == 10 && ct::next_stat_level(10, true) == 13);
+    CHECK(ct::next_stat_level(13, true) == 13 && ct::next_stat_level(13, false) == 10 && ct::next_stat_level(5, false) == 0);
+}
+
 void test_table() {
     static const char* const kGame[] = {"McSqueeb", "Spider-Man", "Officer Dick", "skip to restart", "Kid mode", "Perfect balance", "Always special", "STUD", "Weight",   // THawk2.exe's, in cheat_name's order
                                         "Wireframe", "Slow-Nic", "Big head", "Sim mode", "Smooth", "Moon physics", "Disco mode", "Level flip"};
@@ -195,6 +209,7 @@ void test_queue() {   // one card at a time: the trophies first, the banner afte
 
 int main() {
     test_table();
+    test_menu();
     test_rule();
     test_text();
     test_banner();

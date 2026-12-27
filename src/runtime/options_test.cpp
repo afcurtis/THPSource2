@@ -1,12 +1,15 @@
 // Unit tests of the native options screen (Phase 4.10g) on hand-built memory. The retail forced-call replay (options_retail_calls_test.cpp) is the evidence the functions
 // match the original; these tests pin the behaviour a reader would expect: what the main list's entries do, how the sound sliders and the controller buttons move, how the
 // checklist's rows are sorted and which movies are unlocked.
+#include "cheats.hpp"
+#include "host_options.hpp"
 #include "options.hpp"
 
 #include <cstdio>
 #include <string>
 #include <vector>
 
+using namespace opentony;
 using namespace opentony::runtime;
 using namespace opentony::runtime::frontend;
 
@@ -185,6 +188,68 @@ void test_cheats_are_stored_and_shown() {
     CHECK(w.mem.u32(rows[0] + 0x10) == 2 && w.mem.u32(rows[1] + 0x10) == 77);
 }
 
+// The cheats that only a pause code reaches, in the menu (host_options.hpp cheats_menu)
+void test_the_added_cheats() {
+    using cheats::Id;
+    const auto id = [](Id cheat) { return static_cast<std::uint32_t>(cheat); };
+    const std::vector<Id> shown = {Id::Stud, Id::TenTimes, Id::NoBlood, Id::AllStats, Id::Cash};
+    const auto page = [&](World& w) {
+        for (std::size_t i = 0; i < shown.size(); ++i) {
+            const std::uint32_t row = kItems + 0x100 * static_cast<std::uint32_t>(i);
+            w.mem.set32(row + 8, id(shown[i]));
+            w.mem.set32(row + 0x50, kItems + 0x1000);
+            w.mem.set32(kPage + 0xb0 + 4 * static_cast<std::uint32_t>(i), row);
+        }
+        w.mem.set32(0x00533fa0, 1);
+    };
+    const auto value = [](World& w, int row) { return w.mem.u32(kItems + 0x100 * static_cast<std::uint32_t>(row) + 0x10); };
+    CHECK(!World().options.cheats_available());   // retail's: nothing earned, greyed
+    host_options().cheats_menu = true;
+    CHECK(World().options.cheats_available());
+    {
+        World w;
+        page(w);
+        w.svc.script("engine_00416980", 0);
+        w.options.cheats_refresh(kPage);
+        CHECK(value(w, 0) == 2 && value(w, 1) == 2 && value(w, 2) == 2 && value(w, 3) == 0);
+        w.mem.set32(kItems + 0x100 + 0x10, 1);
+        w.mem.set32(kItems + 0x200 + 0x10, 1);
+        w.mem.set32(kItems + 0x300 + 0x10, 13);
+        w.options.cheats_store(kPage);
+        CHECK(w.mem.u32(0x0056b760) == 1 && w.mem.u32(0x00533fa0) == 0 && w.mem.u32(cheats::kStatsWord) == 13);
+        CHECK(w.count("engine_00416a00") == 1);   // the career's list has Stud alone of these
+    }
+    {
+        World w;                                  // Stud on (its code), and another level's code after it: a level starts with 10
+        page(w);
+        for (const std::uint32_t address : {0x0056b760u, cheats::kStatsWord}) {
+            w.mem.set32(address, 1);
+        }
+        w.mem.set32(0x00533fa0, 0);
+        w.svc.script("engine_00416980", 1);
+        w.svc.script("engine_00416980", 1);
+        w.options.cheats_refresh(kPage);
+        CHECK(value(w, 0) == 1 && value(w, 1) == 1 && value(w, 2) == 1 && value(w, 3) == 10);
+    }
+    host_options().cheats_menu = false;
+    {
+        World w;                                  // switched off: an id past the 17 is retail's to judge, nothing of ours is written
+        page(w);
+        for (int row = 0; row < 5; ++row) {
+            w.mem.set32(kItems + 0x100 * static_cast<std::uint32_t>(row) + 0x10, 1);
+        }
+        w.options.cheats_store(kPage);
+        CHECK(w.mem.u32(0x0056b760) == 0 && w.mem.u32(cheats::kStatsWord) == 0 && w.count("engine_00416a00") == 5);
+    }
+    host_options().cheats_off = true;
+    {
+        World w;
+        w.svc.script("engine_00416de0", 3);
+        CHECK(!w.options.cheats_available());     // none outside Classic Mode
+    }
+    host_options().cheats_off = false;
+}
+
 }  // namespace
 
 int main() {
@@ -194,6 +259,7 @@ int main() {
     test_movie_kinds_without_the_career();
     test_controller_buttons_keep_distinct_values();
     test_cheats_are_stored_and_shown();
+    test_the_added_cheats();
     if (failures != 0) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

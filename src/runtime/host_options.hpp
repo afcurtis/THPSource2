@@ -27,7 +27,10 @@ struct HostOptions {
     // Cheats belong to Classic Mode (docs/plans Cheats.md; set for Arcade Mode and the launcher's Split Screen): no pause code does anything (BitKit::cheat_code) and every
     // cheat reads as off (Career::get_cheat); the host puts what a save or an earlier screen left back to off at every poll (kits' standalone_cheats.cpp)
     bool cheats_off = false;
-    // A one-time cheat's code was accepted (cheats.hpp: the Id's number), and whether in the pause menu: it has no state to see it by, and the run it was used in does not count
+    // The game's Cheats menu has every cheat (OT_CHEATS_MENU, set by the launcher; never with cheats_off): below retail's 17 rows those that only a pause code reaches, and the
+    // one-time ones, which ask before they change the career (options_controls.cpp). It opens with nothing earned
+    bool cheats_menu = false;
+    // A one-time cheat's code was accepted (cheats.hpp: the Id's number), and whether in the pause menu (false: the main or the Cheats menu): it has no state to see it by, and the run it was used in does not count
     void (*cheat_used)(int id, bool in_level) = nullptr;
     bool unlock_movies = false;   // the movie list (OptionsScreen::movie_unlocked) offers every movie that exists, not only those the career has earned
     bool disable_controls = false;   // Options > Player and Display controls (the pad and key mapping screens) are greyed and answer with the error sound: the player's launcher has its own

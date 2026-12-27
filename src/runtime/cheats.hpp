@@ -81,16 +81,16 @@ inline constexpr std::array<Cheat, kCount> kCheats{{
     {Id::NoBlood, "No blood", Group::Looks, Kind::Switch, "No blood when you bail. Scores still count.", "RUST", 0x45a930ef, 0, 0x00533fa0, false},
     {Id::AllStats, "All stats", Group::Stats, Kind::Level, "Every stat at the level you choose. Scores still count, but not at 13.", "", 0, 0, kStatsWord, true},
     {Id::AllLevels, "All levels", Group::Unlocks, Kind::Switch, "Every level is open.", "UTRUSTRULSSUOOUR", 0x8112bf6a, 0x1a348ccc, 0x0056a8e4, true},
-    {Id::SecretNames, "Secret names", Group::Unlocks, Kind::Switch, "Some names turn a created skater into a hidden character.", "USSTRUOT", 0x9b70c632, 0, 0x0056a904, true},
-    {Id::Developer, "Developer mode", Group::Game, Kind::Switch, "Left over from the game's makers: the skater, its camera and the pickups are off.", "XXXTUTUXTO", 0x70153315, 0, 0x0056a86c, true, false},
+    {Id::SecretNames, "Secret names", Group::Unlocks, Kind::Switch, "A created skater named after one of the game's makers gets that person's looks.", "USSTRUOT", 0x9b70c632, 0, 0x0056a904, true},
+    {Id::Developer, "Developer mode", Group::Game, Kind::Switch, "Left over from the game's makers. The game crashes when a level starts with it on.", "XXXTUTUXTO", 0x70153315, 0, 0x0056a86c, true, false},
     {Id::AllSkaters, "All skaters", Group::Unlocks, Kind::Once, "Every hidden skater can be chosen.", "SORTOROTRSRUULUS", 0x317f1f9d, 0x553dc48b, 0, true},
     {Id::Cash, "$5,000", Group::Actions, Kind::Once, "Gives your skater $5,000.", "XDLRDLR", 0x0517f426, 0, 0, true},
     {Id::AllGaps, "All gaps", Group::Actions, Kind::Once, "Marks every gap in the gap list as found.", "DULLOLUTTURSSUX", 0xb130bfc4, 0x7cff03f2, 0, true},
     {Id::CareerSkater, "Finish career", Group::Actions, Kind::Once, "Finishes the career of the skater you are playing.", "OLUROLURXOLUROLUR", 0x2ab86343, 0xe94e5fa1, 0, true},
     {Id::CareerEveryone, "Finish every career", Group::Actions, Kind::Once, "Finishes the career of every skater.", "XXXSTUDLUSTXTOXTO", 0xa8a606ad, 0x8786ef73, 0, true},
-    {Id::Fatter, "Fatter", Group::Actions, Kind::Once, "Makes your skater fatter, in a level.", "XXXXLXXXXLXXXXL", 0x33523575, 0x34ab2931, 0, true},
-    {Id::Thinner, "Thinner", Group::Actions, Kind::Once, "Makes your skater thinner, in a level.", "XXXXSXXXXSXXXXS", 0xc0a8f966, 0xdfa4b839, 0, true},
-    {Id::EndRun, "End run with 100,000", Group::Actions, Kind::Once, "Ends the run at once with 100,000 points.", "SORSORSOR", 0x6083c9b6, 0, 0, true},
+    {Id::Fatter, "Fatter", Group::Actions, Kind::Once, "Makes your skater fatter. Only as a code in a level.", "XXXXLXXXXLXXXXL", 0x33523575, 0x34ab2931, 0, true},
+    {Id::Thinner, "Thinner", Group::Actions, Kind::Once, "Makes your skater thinner. Only as a code in a level.", "XXXXSXXXXSXXXXS", 0xc0a8f966, 0xdfa4b839, 0, true},
+    {Id::EndRun, "End run with 100,000", Group::Actions, Kind::Once, "Ends the run at once with 100,000 points. Only as a code in a level.", "SORSORSOR", 0x6083c9b6, 0, 0, true},
 }};
 
 struct StatCode {
@@ -98,6 +98,24 @@ struct StatCode {
     const char* code;
     std::uint32_t hash;
 };
+// The levels of All stats in the menus, 0 the skater's own; 10 is Stud
+inline constexpr std::array<std::uint32_t, 8> kStatLevels{0, 5, 6, 7, 8, 9, 10, 13};
+// The next one left or right, stopping at the ends
+constexpr std::uint32_t next_stat_level(std::uint32_t level, bool up) {
+    std::size_t at = 0;
+    for (std::size_t k = 0; k < kStatLevels.size(); ++k) {
+        at = kStatLevels[k] <= level ? k : at;
+    }
+    return up ? kStatLevels[at + 1 < kStatLevels.size() ? at + 1 : at] : kStatLevels[at > 0 ? at - 1 : 0];
+}
+
+// Whether the game's own Cheats menu has it, below the list's 17. The three of a level have no place there: Options is not reached from one, so they stay codes
+constexpr bool menu_row(const Cheat& cheat) {
+    return static_cast<std::size_t>(cheat.id) >= kListCount && cheat.in_menu && cheat.id != Id::Fatter && cheat.id != Id::Thinner && cheat.id != Id::EndRun;
+}
+// A one-time one that is written into the career, so the menu asks first
+constexpr bool changes_career(Id id) { return id == Id::Cash || id == Id::AllGaps || id == Id::CareerSkater || id == Id::CareerEveryone; }
+
 inline constexpr std::array<StatCode, 6> kStatCodes{{{5, "USTUD", 0x5b445bb0}, {6, "DSTUD", 0xf4301a14}, {7, "LSTUD", 0x17b941b1}, {8, "RSTUD", 0x522a8b6c}, {9, "OSTUD", 0xab93b12c}, {13, "XTOXXXSTUD", 0x763a0dae}}};
 
 constexpr const Cheat& row(Id id) { return kCheats[static_cast<std::size_t>(id)]; }
@@ -129,6 +147,9 @@ State read_state(const Byte& byte, const Word& word, bool levels_opened) {
     return state;
 }
 
+// Whether a cheat's value or word says it is on (a switch's; the word of No blood is "blood", 1 by default)
+constexpr bool switched_on(Id id, std::uint32_t v) { return id == Id::NoBlood ? v == 0 : v != 0; }
+
 constexpr bool is_on(const State& state, Id id) {
     const std::uint32_t v = value(state, id);
     switch (row(id).kind) {
@@ -138,7 +159,7 @@ constexpr bool is_on(const State& state, Id id) {
     case Kind::Level: return v != 0 && !(v == 10 && value(state, Id::Stud) != 0);   // Stud writes its 10 there
     case Kind::Switch: break;
     }
-    return id == Id::NoBlood ? v == 0 : v != 0;   // (the word is "blood", 1 by default)
+    return switched_on(id, v);
 }
 
 // Which cheats are on now, a bit an id

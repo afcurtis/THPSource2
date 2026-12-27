@@ -672,6 +672,7 @@ void read_options() {
         moves_install();   // before Arcade's settings, whose file has the choice too
     }
     runtime::host_options().cheats_off = runtime::host_options().arcade || (o.quick_level >= 0 && split_options().active);   // cheats belong to Classic Mode
+    runtime::host_options().cheats_menu = flag("OT_CHEATS_MENU") && !runtime::host_options().cheats_off;   // the whole list in Options > Cheats
     if (runtime::host_options().arcade) {
         arcade_settings_boot(o);
     }
