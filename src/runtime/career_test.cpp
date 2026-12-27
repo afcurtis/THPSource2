@@ -393,6 +393,15 @@ void test_damaged_saves_are_refused() {
     };
     CHECK(refused(1, 0) && refused(0x1870, 200) && refused(0x1872, 90) && refused(0x1a0c, 60) && refused(4 + 0x104 + 0xfc, 77) && refused(0x1a20 + 0x26, 5) && refused(0x1a20 + 0x66, 9));
     CHECK(!refused(4 + 8, 200) && !refused(0x1454, 255));   // cash and scores are the player's
+    for (int set = 0; set < 20; ++set) {   // issue #27: a created skater's set has 20 decks, a pro's 8
+        const std::uint8_t decks = set >= 13 && set <= 16 ? 20 : 8;
+        for (std::size_t player = 0; player < 2; ++player) {
+            const std::uint8_t was = save[0x1c20 + player];
+            save[0x1c20 + player] = static_cast<std::uint8_t>(set);
+            CHECK(!refused(0x1874 + player, static_cast<std::uint8_t>(decks - 1)) && refused(0x1874 + player, decks));
+            save[0x1c20 + player] = was;
+        }
+    }
     std::fill(save.begin() + 0x1a30, save.begin() + 0x1a40, std::uint8_t{'x'});
     CHECK(!save_check::career_usable(save));   // a home town with no end
     std::fill(save.begin() + 0x1a30, save.begin() + 0x1a40, std::uint8_t{0});

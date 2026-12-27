@@ -1422,6 +1422,8 @@ void options_before_bindings() {
 // make them (re/evidence/functions/career-save-runtime.md): their career records (rows 13..16, 0x104 bytes each: stats, tricks, the appearance blob), the four custom
 // records (image +0x1a20, 0x200: name, valid byte, parts) and the appearance staging block (+0x1c64, 0x160). The file is only read. The level builds the skater from
 // these when it loads, as after the main menu's Load Game. No usable save: nothing is copied and the game's own created skaters play.
+// Never the save's tricks (2026-12-27, the person's ask): Classic Mode's are edited in the game and Arcade's in the launcher, so the 0x35-byte binding blocks (the
+// record's, and its copy in the staging block) stay the created skater's own set, which the launcher's trick set then replaces if one is chosen.
 void load_saved_custom_skaters() {
     constexpr std::uint32_t kImage = 0x00568a68;           // the career image (Career, career_save.cpp)
     constexpr std::size_t kPayload = 0x200;                // the image's place in a .SAV, after the memory card header
@@ -1469,12 +1471,21 @@ void load_saved_custom_skaters() {
         std::fflush(stdout);
         return;
     }
+    constexpr std::size_t kBindings = 0x35, kStaging = 0x1c64 + 4, kStagingStride = 0x58;   // Career::save_custom_appearance
+    for (std::size_t slot = 0; slot < 4; ++slot) {
+        for (std::size_t k = 0; k < kBindings; ++k) {
+            const std::size_t record = 4 + (13 + slot) * kCareerRecordStride + kRecordBindings + k;
+            const std::uint8_t own = retail<std::uint8_t>(kImage + static_cast<std::uint32_t>(record));
+            best[kPayload + record] = own;
+            best[kPayload + kStaging + slot * kStagingStride + k] = own;
+        }
+    }
     for (const Part& part : kParts) {
         for (std::size_t k = 0; k < part.size; ++k) {
             retail<std::uint8_t>(kImage + static_cast<std::uint32_t>(part.offset + k)) = best[kPayload + part.offset + k];
         }
     }
-    std::printf("options: quick start: created skaters from %s\n", reinterpret_cast<const char*>(best_path.filename().u8string().c_str()));
+    std::printf("options: quick start: created skaters from %s (not their tricks)\n", reinterpret_cast<const char*>(best_path.filename().u8string().c_str()));
     std::fflush(stdout);
 }
 

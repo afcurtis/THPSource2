@@ -36,7 +36,10 @@ inline constexpr std::uint8_t kUnread = 0xcd;   // the load buffer's bytes befor
         }
     }
     for (std::size_t player = 0; player < 2; ++player) {
-        if (image[0x1870 + player] > 20 || image[0x1872 + player] > 7 || image[0x1874 + player] > 7 || image[0x1c20 + player] > 20) {   // skater, costumes, the mapped skater
+        // the skater, his clothes, and the deck he rides in its set (the character whose decks they are): a pro's set has 8 decks, a created skater's (13..16) has 20 (issue #27)
+        const std::uint8_t set = image[0x1c20 + player];
+        const std::uint8_t decks = set >= 13 && set <= 16 ? 20 : 8;
+        if (image[0x1870 + player] > 20 || image[0x1872 + player] > 7 || set > 20 || image[0x1874 + player] >= decks) {
             return false;
         }
     }
