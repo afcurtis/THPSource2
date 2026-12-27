@@ -235,27 +235,20 @@ The main menu's line is PROGRESS now ("Progress" below), status 0x46.
     already one of its goals and counts once.
   - **GAPS (2026-12-24, the person's picks).** Every gap the skater landed without a cheat in any mode, Classic too (`stats.tsv`: `stats.hpp gaps_by_skater`, `game_gaps`), of all the game's levels
     have, career levels or not. The `.SAV`s' gaps are no skater's in particular and are left out. `level_set_gap_names` reads both imports' gaps.bin, as the home has THPS2's set in. In COMPLETE % and in the launcher's Completion.
-  - **Equal to the launcher's Completion of a skater** (`stats.hpp skater_career` + THPS4's + `game_gaps`; checked in `launcher_core_test`) since "One career" below.
-  - **One career (2026-12-23, ArcadePolishDec23 M3d).** `career_load` (once a start, Arcade only) joins to every skater's `arcade_career.tsv` lines what Classic Mode's `Saves\*.SAV` hold (goals, best
-    medals, cash pickups) and the best medal of each contest in `highscores.tsv` (`launcher/arcade_saves.hpp` `join_careers`), then writes the file if anything was new. A set, so levels open by it and
-    cash is paid once; the `.SAV` is only read. Goals got only with a cheat on (`stats.tsv`) are not joined.
-  - **And back, as Classic loads a career (2026-12-25, PolishList3 M6).** After `Career_ApplyLoadedSave` (0x004165d0: the boot's newest save, Load Career, Options' Load Game; `kit_dll.cpp`), `classic_career_join`
-    adds what `arcade_career.tsv` has on THPS2's rows 0..7 to the career in memory (`arcade_saves.hpp` `join_into_image`, on the 0x1dc4-byte image): each skater of the save their own, what the record
-    lacks only, goals and cash icons with their cash (earned and to spend), a better medal with its steps of the purse, the record's goal and gold counts (the unlocks read those). Nine goals and every icon
-    only together: the tenth, "100% Goals and Cash", comes too (the game would never give it again). The `.SAV` is written only by the player's save. New Career (`Career_ResetSaveImage`) never comes there.
-    Not in a quick start, Arcade, a Split Screen, a scenario or without `OT_SCORES_FILE`; a career file (or, before `# cheats checked`, a `stats.tsv`) that cannot be read, or is damaged with no spare: nothing
-    is added. The file also holds what Arcade took from every other `.SAV`, so a loaded career gets that too. Log: `classic: Arcade's THPS2 progress is added to the loaded career: 22 goals, 1 medals, $14800
-    (2 skaters)`, `classic: the loaded career has all of ...`, `classic: ... cannot be read ...`. Checked by `launcher_core_test`.
+  - **Not the launcher's Completion of a skater** (`stats.hpp skater_career` + THPS4's + `game_gaps`), which counts Classic Mode's saves and old contests too: the page can be lower ("Two careers" below).
+  - **Two careers (2026-12-27, the person's ask; "One career" of 2026-12-23 and 2026-12-25 joined them both ways).** Classic Mode's career is its `.SAV`, Arcade's is `arcade_career.tsv`, and the
+    game copies nothing between them: no goals, medals, cash or old contests' medals. `career_check` (once a start, Arcade only) only takes out an older build's cheated goals. What the joins had already
+    copied stays: neither file says which mode a goal came from. A fresh Arcade career: `arcade_career.tsv` (and `arcade_career4.tsv`) taken out of `Saves`. Shared still: the created skaters' names and
+    looks, the scores, the stats (gaps found, PROGRESS's GAPS too), the trophies, and the launcher's Progress, which counts both careers together. Headless: `qs/arcade_two_careers.sh`.
     **Tricks never cross (2026-12-27, the person's ask):** Classic Mode's are edited in the game and live in the `.SAV`; Arcade's are the launcher's trick set, or the skater's own. A created
     skater's name, looks and parts still come from the newest `.SAV` (`load_saved_custom_skaters`), the binding blocks (record +0xcc, staging +0x1c68) do not.
-    **Stats never cross (2026-12-26, the person's ask):** the join leaves the record's stat bytes (+0x38) alone, and cash comes only as what the goals paid, to spend in Classic. Arcade's career in memory has every
+    **Stats never cross (2026-12-26, the person's ask):** Arcade's career in memory has every
     skater at 10 (`write_max_stats`, `write_arcade_stats`), so no `.SAV` may be written from it: `user_file_locked` holds under `OT_ARCADE` too (it asked for `OT_QUICK_START` alone, which the launcher leaves empty for Arcade).
   - **Cheats (2026-12-24).** From the poll a cheat is on, a CAREER run keeps nothing (`CareerRun::cheat`, as THPS4's); what it got before stays. The goals screen says "A CHEAT WAS ON: GOALS AFTER IT ARE NOT KEPT"
     (`arcade_run_note`). Goals an older build kept are taken out once (`drop_cheat_goals`, then the file says `# cheats checked`) and can be got again; the levels they opened stay open (`# opened` lines).
   - **Not kept.** `kits/career_store.hpp`: a career file that cannot be read or written makes the Arcade menu say "YOUR PROGRESS IS NOT BEING SAVED" (`arcade_notice`); tried again every two seconds of the
-    menu, and a file that could not be read is then joined with the session's progress.
+    menu, and a file that could not be read is then merged with the session's progress.
   - **A controller unplugged in play** opens the pause menu in every mode, for both pads (`kits/pad_watch.hpp`, `pause_without_pad`, `host_options().request` 1); not for a player who used the keyboard last.
-    The one career's log: `career: Classic Mode's saves and the older contests add to it`. Headless: `qs/arcade_one_career.sh`.
   - Read with `Career::find`, never `of()`, so paging gives no skater the v1 file's shared career. Log: `challenge: progress: skater N NAME | THPS1 6/36 0/3 | ... | 5%`.
   - Gone with it: the submenu (0x45, unused now), LEVELS' best scores (`board_view`, `summary_view`, `arcade::board_levels`), SKATERS' cash, the two preview lines.
   - Checked by `scripts/play/qs/arcade_boards.sh` (its own folder, a seeded career, THPS3 + THPS4 imported; pictures of the page).

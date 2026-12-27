@@ -5998,7 +5998,7 @@ private:
             opentony::stats::set_imported_gap_names(set, ls::parse_imported_gaps(bytes));
         }
         load_goal_words();
-        // the two career files, joined here alone, without what only a cheat got; the scores' medals join them in stats.hpp (the game's CAREER: arcade_saves.hpp join_careers)
+        // the two career files, joined here alone, without what only a cheat got; the scores' medals join them in stats.hpp. The game keeps the two careers apart
         saved_career = opentony::stats::honest_saves(opentony::stats::load_career_saves(where.saves()), opentony::stats::cheat_only_goals(stat_file.visits));
         saved_career.add(opentony::stats::load_arcade_career(where.saves(), stat_file.visits));
         namespace ls = opentony::runtime::level_set;
@@ -9175,7 +9175,7 @@ private:
             start_play(-1, false, true);
         }
         nav_spot(1, kLastModeArcade + 1, true);
-        tooltip("Career, Speed Run, Gap Attack, Single Session and Free Skate. Every skater is unlocked. Your THPS2 progress carries into Classic Mode.");
+        tooltip("Career, Speed Run, Gap Attack, Single Session and Free Skate. Every skater is unlocked. Its career is separate from Classic Mode's.");
         if (wide) {
             ImGui::SameLine();
         }

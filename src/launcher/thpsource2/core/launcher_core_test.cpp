@@ -3227,97 +3227,19 @@ void test_stats(const fs::path& scratch) {
             CHECK(!st::load_arcade_career(saves, {cheat}).goal(0, 0, 3) && st::skater_career({}, 0, {}, st::load_arcade_career(saves / "none", {})).got == 0);
             CHECK(read_file(saves / "arcade_career.tsv") == text);
         }
-        // one career (ArcadePolishDec23.md M3d): the game joins the saves and the older contests to its own file, once, and the two shares of a skater are equal
+        // the two careers are the game's to keep apart (docs/ARCADE_MODE.md "Two careers"); the launcher alone counts them together, and writes neither
         {
             namespace ac = opentony::kitdll::arcade_career;
-            namespace ap = opentony::kitdll::arcade_progress;
             const std::vector<std::uint8_t> classic = save({{mask(0, 0), 0x3ff}, {mask(0, 2), 0x1800}, {4 + 0x44, 0x00ff}, {4 + 0x44 + 6, 0x0001}, {mask(16, 0), 0x3ff}, {mask(5, 1), 0x007}});
             const st::SavedCareer one = *st::parse_career_save(classic);
             CHECK(one.cash[0][0][0] == 0xff && one.cash[0][0][1] == 0x10000 && one.cash[0][1][0] == 0);
-            opentony::scores::Record old_gold = gold, old_silver = gold, no_contest = gold, single = gold;
-            old_gold.level = 2, old_gold.skater = 6;
-            old_silver.level = 11, old_silver.skater = 6, old_silver.medal = "silver";   // THPS2's file of Chicago: THPS1's
-            no_contest.level = 0;
-            single.mode = opentony::scores::Mode::Single, single.level = 5, single.skater = 6;
-            const std::vector<opentony::scores::Record> runs{gold, old_gold, old_silver, no_contest, single};
-            ac::Career game;
-            game.of(0).merge(0, 0x003, 0x1, 0);
-            CHECK(!game.of(0).open(3));
-            CHECK(st::join_careers(game, one, runs));
-            const ac::Progress tony_game = game.of(0);
-            CHECK(tony_game.level(0).goals == 0x3ff && tony_game.level(0).cash[0] == 0xff && tony_game.medal(2) == ac::kSilver && tony_game.medal(7) == ac::kGold && tony_game.open(3) &&
-                  game.of(6).medal(2) == ac::kGold && game.of(6).medal(17) == ac::kSilver && game.of(6).medal(5) == ac::kNone && game.of(5).got(1) == 3 &&
-                  game.find(16) == nullptr && game.find(3) == nullptr);
-            const int paid = tony_game.game_cash(2);
-            ac::Level hangar_level = tony_game.level(0);
-            CHECK(paid == ac::cash(0, hangar_level) + ac::purse_paid(2, ac::kSilver) + ac::purse_paid(7, ac::kGold));
-            CHECK(!st::join_careers(game, one, runs) && game.of(0).game_cash(2) == paid);   // at the next start: nothing new, nothing paid twice
-            // and back (PolishList3.md M6): Classic loads a career and has what Arcade's file holds, each thing once
-            {
-                const auto image_of = [](std::vector<std::uint8_t>& bytes) { return std::span(bytes).subspan(0x200, st::save_image::kSize); };
-                const auto word = [](const std::vector<std::uint8_t>& bytes, int skater, std::size_t at) {
-                    std::uint32_t v = 0;
-                    std::memcpy(&v, bytes.data() + 0x200 + 4 + static_cast<std::size_t>(skater) * 0x104 + at, 4);
-                    return static_cast<int>(v);
-                };
-                ac::Career arcade;
-                arcade.own(0).merge(0, 0x007, 0x3, 0);
-                arcade.own(0).merge(2, 0x400, 0, 0);
-                arcade.own(0).merge(5, 0x1000, 0, 0);
-                arcade.own(0).merge(14, 0x3f, 0, 0);    // THPS1's, THPS3's and a new skater's stay Arcade's
-                arcade.own(0).merge(23, 0x3ff, 0, 0);
-                arcade.own(22).merge(0, 0x3ff, 0, 0);
-                arcade.own(16).merge(0, 0x3ff, 0, 0);
-                arcade.own(1).merge(1, 0x003, 0, 0);
-                arcade.own(ac::kShared).merge(0, 0x3ff, 0, 0);
-                // Tony has the first goal, its cash partly spent, a silver at Marseille and a better medal at Skatestreet; Bob has nothing; Rune (5) is in the save alone
-                std::vector<std::uint8_t> loaded = save({{mask(0, 0), 0x001}, {mask(0, 2), 0x1800}, {mask(0, 5), 0x800}, {4, 1}, {4 + 4, 5000}, {4 + 8, 1000}, {mask(5, 1), 0x007}});
-                for (std::size_t k = 0; k < 20; ++k) {   // Tony's and Bob's stat points (+0x38), as bought: Arcade's progress never changes them
-                    loaded[0x204 + (k / 10) * 0x104 + 0x38 + k % 10] = static_cast<std::uint8_t>(2 + k % 7);
-                }
-                const std::vector<std::uint8_t> untouched = loaded;
-                const st::ImageJoin first = st::join_into_image(image_of(loaded), arcade, {});
-                const int goal_cash = 200 + 500 + 50 + 50, tony_cash = goal_cash + 2750;   // two goals, two icons, gold's own step over silver
-                CHECK(first.skaters == 2 && first.goals == 4 && first.medals == 1 && first.cash == tony_cash + 200 + 350);
-                const st::SavedCareer now = *st::parse_career_save(loaded);
-                CHECK(now.masks[0][0] == 0x007 && now.cash[0][0][0] == 0x3 && std::string(now.medal(0, 2)) == "gold" && std::string(now.medal(0, 5)) == "silver" && now.masks[1][1] == 0x003);
-                CHECK(word(loaded, 0, 4) == 5000 + tony_cash && word(loaded, 0, 8) == 1000 + tony_cash && word(loaded, 1, 4) == 550 && word(loaded, 1, 8) == 550);
-                CHECK(loaded[0x204] == 3 && loaded[0x204 + 3] == 1 && loaded[0x204 + 0x104] == 2);   // the record's goals and golds, which the unlocks count
-                for (const std::size_t at : {std::size_t{0x204 + 0x38}, std::size_t{0x204 + 0x104 + 0x38}}) {
-                    CHECK(std::equal(loaded.data() + at, loaded.data() + at + 10, untouched.data() + at));   // the stats
-                }
-                // every other skater, the gaps and the rest of the image as they were
-                CHECK(std::equal(loaded.begin() + 0x204 + 2 * 0x104, loaded.end(), untouched.begin() + 0x204 + 2 * 0x104));
-                // loaded again, or saved and loaded: nothing new, and Arcade learns only what Classic had
-                const std::vector<std::uint8_t> once = loaded;
-                CHECK(!st::join_into_image(image_of(loaded), arcade, {}).any() && loaded == once);
-                ac::Career back = arcade;
-                CHECK(st::join_careers(back, now, {}) && !st::join_careers(back, now, {}) && back.own(0).medal(5) == ac::kSilver && back.own(5).got(1) == 3 && back.own(0).got(0) == 3);
-                CHECK(!st::join_into_image(image_of(loaded), back, {}).any());
-                // a cheat's goals stay out, those alone
-                std::vector<std::uint8_t> clean = untouched;
-                const st::ImageJoin honest_join = st::join_into_image(image_of(clean), arcade, {{{0, 0}, 0x002}});
-                CHECK(honest_join.goals == 3 && st::parse_career_save(clean)->masks[0][0] == 0x005 && word(clean, 0, 4) == 5000 + tony_cash - 200);
-                // nine goals in one, the cash in the other: whole together, so the tenth comes with its cash; not when it was a cheat's
-                std::vector<std::uint8_t> halves = save({{mask(0, 0), 0x1ff}, {4, 9}});
-                ac::Career icons;
-                icons.own(0).merge(0, 0, 0xff, 0);
-                std::vector<std::uint8_t> halves_cheat = halves;
-                CHECK(st::join_into_image(image_of(halves), icons, {}).cash == 500 + 200 && st::parse_career_save(halves)->masks[0][0] == 0x3ff && halves[0x204] == 10);
-                CHECK(st::join_into_image(image_of(halves_cheat), icons, {{{0, 0}, 0x200}}).cash == 500 && st::parse_career_save(halves_cheat)->masks[0][0] == 0x1ff);
-                // no career image (an old format, a damaged one): left alone
-                std::vector<std::uint8_t> old = untouched;
-                old[0x202] = 0x11;
-                const std::vector<std::uint8_t> old_was = old;
-                CHECK(!st::join_into_image(image_of(old), arcade, {}).any() && old == old_was && !st::join_into_image(std::span(old).first(100), arcade, {}).any());
-            }
+            const std::vector<opentony::scores::Record> runs{gold};
             // a goal got only with a cheat on: not from a save, and not counted when the file has it; the levels it opened stay open
             st::Visit cheat = make(90, "2026-12-22 11:00:00", "career", 0, 0, 60000, true);
             cheat.records = {{"goal", 1000, "3. Collect S-K-A-T-E"}};
             const st::CheatGoals cheated = st::cheat_only_goals({cheat});
             const st::SavedCareer honest = st::honest_saves(one, cheated);
             CHECK(!honest.goal(0, 0, 3) && honest.goal(0, 0, 4) && std::string(honest.medal(0, 2)) == "silver");
-            // the launcher before the game has joined them, and after, and the game: the same share for every skater
             const fs::path own = dir / "one-career";
             fs::create_directories(own);
             std::ofstream(own / "TONY.SAV", std::ios::binary).write(reinterpret_cast<const char*>(classic.data()), static_cast<std::streamsize>(classic.size()));
@@ -3331,25 +3253,10 @@ void test_stats(const fs::path& scratch) {
                 const st::Career c = st::skater_career({cheat, v}, skater, runs, files, false);
                 return std::pair(c.got, c.total);
             };
-            for (int start = 0; start < 2; ++start) {
-                CHECK(file.save(own / "arcade_career.tsv"));
-                std::vector<std::pair<int, int>> before;
-                for (int skater = 0; skater < 8; ++skater) {
-                    before.push_back(launcher_share(skater));
-                }
-                CHECK(st::drop_cheat_goals(file, cheated) == (start == 0));
-                CHECK(st::join_careers(file, st::honest_saves(st::load_career_saves(own), cheated), runs) == (start == 0));
-                for (int skater = 0; skater < 8; ++skater) {
-                    const ac::Progress* p = file.find(skater);
-                    const ac::Progress counted = p != nullptr ? *p : ac::Progress{};
-                    int got = 0, of = 0;
-                    for (const ap::Game& g : ap::games(&counted, true)) {
-                        got += g.goals + g.gold, of += g.goals_of + g.gold_of;
-                    }
-                    CHECK(before[static_cast<std::size_t>(skater)] == std::pair(got, of) && st::percent_of(got, of) == std::to_string(ap::percent(ap::games(&counted, true))) + "%");
-                }
-            }
+            CHECK(st::drop_cheat_goals(file, cheated) && !st::drop_cheat_goals(file, cheated) && file.save(own / "arcade_career.tsv"));
+            const std::string arcade_file = read_file(own / "arcade_career.tsv");
             CHECK(launcher_share(0).first == 9 + 6 + 6 + 1 && read_file(own / "TONY.SAV") == std::string(classic.begin(), classic.end()));
+            CHECK(launcher_share(5).first == 3 && file.own(0).got(0) == 0 && file.find(5) == nullptr && read_file(own / "arcade_career.tsv") == arcade_file);
             // an older build kept the goal: taken out once, the levels it opened stay open, and got again without a cheat it counts, for the launcher too
             ac::Career kept;
             kept.own(0).merge(0, 0x3ff, 0, 0);

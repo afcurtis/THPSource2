@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# One career (ArcadePolishDec23.md M3d): Classic Mode's saves and the older contests count in Arcade. bash scripts/play/qs/arcade_one_career.sh [NAME [SAVES_FOLDER]]
+# Two careers (docs/ARCADE_MODE.md): Classic Mode's saves do not count in Arcade. bash scripts/play/qs/arcade_two_careers.sh [NAME [SAVES_FOLDER]]
 # Its own Saves folder: a copy of SAVES_FOLDER's *.tsv (none: empty) and a made CLASSIC.SAV (Tony Hawk: Philadelphia's ten goals and cash, silver at Marseille, gold at
 # Skatestreet; Bob Burnquist: School II's first three goals). OT_ARCADE=1: CAREER's page, back, PROGRESS on Tony Hawk, then six skaters right (Bucky Lasek).
-# Checked: the log's join, the .SAV byte for byte the same. Output: build/play/qs/NAME/run.txt, frame_*.png, build/play/qs/NAME-data (the folder after the run)
+# Checked: PROGRESS and the career file have none of it (without SAVES_FOLDER), the .SAV byte for byte the same. Output: build/play/qs/NAME/run.txt, frame_*.png, build/play/qs/NAME-data (the folder after the run)
 set -u
 cd "$(dirname "$0")/../../.."
-name="${1:-arcade-one-career}"
+name="${1:-arcade-two-careers}"
 wine() { local path="$PWD/$1"; echo "Z:${path//\//\\}"; }
 data="build/play/qs/${name}-data"
 mkdir -p "$data"
@@ -43,10 +43,10 @@ fail=0
 expect() {
     if grep -qE -- "$1" "$run"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi
 }
-expect "career: Classic Mode's saves and the older contests add to it"
-expect "progress: skater 0 Tony Hawk .* THPS2 [0-9]+/50 1/3"
+expect "career: progress read"
+[ -n "${2:-}" ] || expect "progress: skater 0 Tony Hawk .* THPS2 0/50 0/3"
 expect "progress: skater 6 "
-if grep -qP "^0\t6\t1023\t4294967295\t0" "$data/arcade_career.tsv" && grep -qP "^1\t1\t7\t" "$data/arcade_career.tsv"; then echo "ok   the save's goals and cash are in the career file"; else echo "FAIL the career file"; fail=1; fi
+if [ -z "${2:-}" ] && grep -qE "^[0-9]" "$data/arcade_career.tsv" 2>/dev/null; then echo "FAIL the career file has goals"; fail=1; else echo "ok   the career file has nothing of the save"; fi
 if [ "$before" = "$(sha256sum < "$data/CLASSIC.SAV")" ]; then echo "ok   the save as it was"; else echo "FAIL the save changed"; fail=1; fi
 grep -E "CRASH|FATAL|ASSERT" "$run" && fail=1
 grep -E "career:|progress:|TO BEAT for mode 4" "$run"

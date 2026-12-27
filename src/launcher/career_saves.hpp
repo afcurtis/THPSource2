@@ -1,5 +1,5 @@
-// What the original THPS2 game's career saves hold, for the launcher's Progress (docs/launcher/stats.md, "The original game's saves") and Arcade's CAREER
-// (docs/ARCADE_MODE.md, "One career"): the goals, medals and cash pickups of each skater on each level, and the gaps found. Read only: nothing here writes a save. The standard library only.
+// What the original THPS2 game's career saves hold, for the launcher's Progress (docs/launcher/stats.md, "The original game's saves"; never for Arcade's
+// CAREER: docs/ARCADE_MODE.md, "Two careers"): the goals, medals and cash pickups of each skater on each level, and the gaps found. Read only: nothing here writes a save. The standard library only.
 //
 // A Saves\*.SAV: a 0x200-byte header, "SC" 0x12 1 for a career, a replay and a park alike (MmuKit::save_file; src/assets/save_asset.hpp's "action type" in it is not what
 // the game writes), so the kind shows in what follows. A career has its image there, 0x1dc4 bytes of the game's memory from 0x00568a68: the magic 0x101500, twenty skater records of 0x104 bytes from +4 (in one, +0x0c: a u16 a level, bits 0..9 the goals, 0x400
@@ -28,7 +28,7 @@ inline constexpr int kCareerLevels = 32;
 
 // the career image (offsets into its 0x1dc4 bytes; the record's: runtime/career.hpp)
 namespace save_image {
-inline constexpr std::size_t kSize = 0x1dc4, kRecords = 4, kStride = 0x104, kGoalCount = 0x00, kGoldCount = 0x03, kCashEarned = 0x04, kCashToSpend = 0x08, kMasks = 0x0c, kCash = 0x44, kGaps = 0x17d4;
+inline constexpr std::size_t kSize = 0x1dc4, kRecords = 4, kStride = 0x104, kMasks = 0x0c, kCash = 0x44, kGaps = 0x17d4;
 inline constexpr std::size_t kCustomValid = 0x1a46;   // the first created skater's valid byte: 0 or 1 in a save the game loads (Career_ApplyLoadedSave)
 }  // namespace save_image
 // one the game takes: its magic, 0x101500, and that byte

@@ -143,8 +143,6 @@ void read_all(const fs::path& saves, const std::map<std::string, std::string>& f
     (void)tr::reconcile(world, log);
     st::SavedCareer saved = st::honest_saves(from.saved, st::cheat_only_goals(from.visits));
     saved.add(st::load_arcade_career(saves, from.visits));
-    opentony::kitdll::arcade_career::Career career = from.career;
-    (void)st::join_careers(career, saved, from.runs);
     (void)st::lifetime_rows(from.visits);
     (void)st::last_session(from.visits);
     (void)st::archetype(st::style_mix(from.visits));
