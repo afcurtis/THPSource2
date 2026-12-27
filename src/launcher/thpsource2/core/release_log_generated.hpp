@@ -10,6 +10,22 @@ struct BundledRelease {
 };
 
 inline constexpr BundledRelease kBundledReleases[] = {
+    {"v1.3.2", "2026-12-27", R"NOTES(# THPSource2 v1.3.2
+
+A small update. No game files are included. You still need your own copy of THPS2 for PC.
+
+---
+
+## 🔧 Fixes
+
+- Classic Mode: Select Player shows the right stats, and the bio stays in its box, with Ambient Occlusion off. Only the picture was wrong, your careers are fine
+
+## 📋 Logs
+
+- The logs of your last 10 runs are kept, and Zip last run (System > Support) packs the newest one for a bug report
+
+Updating keeps your settings, saves and scores.
+)NOTES"},
     {"v1.3.1", "2026-12-27", R"NOTES(# THPSource2 v1.3.1
 
 A small fixes-only update. No game files are included. You still need your own copy of THPS2 for PC.
