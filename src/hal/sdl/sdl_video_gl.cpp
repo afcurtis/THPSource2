@@ -3535,6 +3535,7 @@ void world_pass_apply() {
     gl.glUseProgram(g_program);
     gl.glBindVertexArray(g_vertex_array);
     scissor_mode(saved[0], saved[1], saved[2], saved[3]);
+    gl.glEnable(GL_SCISSOR_TEST);   // a pass turns it on only where it composites: outside a level all but the occlusion return first, and the 2D layer would not be clipped
     ++g_stats.ao_passes;
     g_world_after_pass = true;
     if (gpu_timed) {

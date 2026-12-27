@@ -276,6 +276,38 @@ int main(int argc, char **argv) {
     check(stats->pack_hashes == hashed && stats->pack_live == live_now, "without the option nothing is hashed or replaced");
     check(is_colour(centre(plain, false), 255, 0, 0), "and the original is drawn (red)");
 
+    // the world pass outside a level (Select Player's 3D skater): the vignette has nothing to do there, and with the occlusion off no other pass turned the scissor test back
+    // on: the stat dots and the bio, drawn after the skater and cut by a viewport, were drawn whole
+    {
+        options.vignette = 50;
+        options.ambient_occlusion = 0;
+        ot_hal_sdl_video_gl_options(&options);
+        video.begin_frame();
+        video.clear(OT_HAL_CLEAR_COLOR | OT_HAL_CLEAR_DEPTH, 0xff000000u, 1.0f, 0);
+        const uint32_t passes = stats->ao_passes;
+        const float w = static_cast<float>(kSize);
+        const OtHalVertex skater[3] = {
+            {0, 0, 0.5f, 0.5f, 0xffffffffu, 0xff000000u, 0, 0}, {w, 0, 0.5f, 0.5f, 0xffffffffu, 0xff000000u, 1, 0}, {0, w, 0.5f, 0.5f, 0xffffffffu, 0xff000000u, 0, 1}};
+        OtHalDrawState state = {};
+        state.texture = OT_HAL_INVALID_HANDLE;
+        video.draw(&state, OT_HAL_TRIANGLES, skater, 3);
+        const OtHalRect left = {0, 0, kSize / 2, kSize};
+        const OtHalRect all = {0, 0, kSize, kSize};
+        const OtHalRect source = {0, 0, 4, 4};
+        for (int k = 0; k < 2; ++k) {   // the pass runs inside the first 2D draw
+            video.set_viewport(&left);
+            state.texture = plain;
+            video.draw_sprite(&state, &source, &all, 0xffffffffu);
+            video.set_viewport(&all);
+        }
+        OtHalImage image;
+        const bool read = video.read_back(&image) && image.pixels != 0;
+        const uint32_t *row = read ? static_cast<const uint32_t *>(image.pixels) + (kSize - 4) * (image.pitch / 4) : 0;
+        check(stats->ao_passes == passes + 1, "the world pass ran between the 3D and the 2D draws");
+        check(read && is_colour(row[kSize / 4], 255, 0, 0), "a 2D draw after it is there inside its viewport");
+        check(read && is_colour(row[kSize - 4], 0, 0, 0), "and cut at its edge, occlusion off");
+    }
+
     video.shutdown();
     ot_hal_sdl_window.destroy();
     OT_SDL(SDL_Quit)();
