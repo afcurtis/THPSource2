@@ -53,7 +53,7 @@ def main() -> int:
             keys.press("+20 shot right +20 shot esc +60 esc +200 right +60 enter +80 enter +80 enter +80 enter +80 enter +80 enter +80 enter +300 shot +60 shot +60 shot +60 shot")
             env |= {"OT_CHEATS": "perfectbalance,10xtrickpoints,allstats=13"}
         elif case == "save":
-            keys.press("+20 shot down*14 right +20 shot " + SAVE)
+            keys.press("+20 shot down*11 right +20 shot " + SAVE)
             env |= {"OT_CHEATS": "perfectbalance,weight=90,10xtrickpoints", "OT_UNLOCK": "cheats"}
         elif case == "load":
             keys.press("+20 shot +40 shot")
@@ -72,8 +72,8 @@ def main() -> int:
         elif case == "unlock":
             keys.press("+20 shot " + SAVE + " esc +60 esc +200 right*2 +60 enter +200 shot right +120 shot right +120 shot right +120 shot right +120 shot")
             env |= {"OT_UNLOCK": "cheats"}
-        elif case == "finish":   # (nothing earned, so the first row is 10x: All gaps is the 11th, Finish career the 12th)
-            keys.press("down*10 enter down enter +20 shot enter down enter down enter +20 shot enter +60 " + SAVE)
+        elif case == "finish":   # (nothing earned, so the first row is 10x: All gaps is the 12th, Private Carrera's line above it, Finish career the 13th)
+            keys.press("down*11 enter down enter +20 shot enter down enter down enter +20 shot enter +60 " + SAVE)
         elif case == "quick":
             keys = cm.Keys().press("+400 shot +60 shot +60 shot +60 shot +60 shot")
             env |= {"OT_CHEATS": "moonphysics,allstats=13", "OT_QUICK_START": "1,0", "OT_QUICK_MODE": "single"}

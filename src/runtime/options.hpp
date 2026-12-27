@@ -130,6 +130,7 @@ public:
     void cheats_add_rows(std::uint32_t self, std::uint32_t& count);   // not retail (host_options.hpp cheats_menu), as the ones below
     void cheats_add_question(std::uint32_t self);
     std::uint32_t cheats_row(std::uint32_t self, std::uint32_t id);
+    void cheats_show_skaters(std::uint32_t self);
     void cheats_show_stats(std::uint32_t self, std::uint32_t level);
     void cheats_ask(std::uint32_t self, std::uint32_t id);
     void cheats_say(std::uint32_t self, const std::string& name, const std::string& line, bool question);

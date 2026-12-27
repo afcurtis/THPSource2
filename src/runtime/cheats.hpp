@@ -55,9 +55,9 @@ struct Cheat {
     bool in_menu = true;
 };
 
-// The person's rule (Cheats.md): any cheat, look-only ones too, but Stud, stats up to 10 and no blood.
+// The person's rule (Cheats.md): any cheat, look-only ones too, but Stud, stats up to 10, no blood and All skaters.
 inline constexpr std::array<Cheat, kCount> kCheats{{
-    {Id::McSqueeb, "McSqueeb", Group::Unlocks, Kind::Unlocked, "The hidden skater McSqueeb can be chosen.", "", 0, 0, 0, false},
+    {Id::McSqueeb, "McSqueeb", Group::Unlocks, Kind::Unlocked, "One more style for Tony Hawk: McSqueeb, his look of the eighties.", "", 0, 0, 0, false},
     {Id::SpiderMan, "Spider-Man", Group::Unlocks, Kind::Unlocked, "The hidden skater Spider-Man can be chosen.", "", 0, 0, 0, false},
     {Id::OfficerDick, "Officer Dick", Group::Unlocks, Kind::Unlocked, "The hidden skater Officer Dick can be chosen.", "", 0, 0, 0, false},
     {Id::SkipToRestart, "Skip to restart", Group::Game, Kind::Switch, "The pause menu can put you at any of the level's restart points.", "STRUDULSTRUDULOULT", 0x39bedf78, 0xacae70a1, 0, true},
@@ -81,9 +81,9 @@ inline constexpr std::array<Cheat, kCount> kCheats{{
     {Id::NoBlood, "No blood", Group::Looks, Kind::Switch, "No blood when you bail. Scores still count.", "RUST", 0x45a930ef, 0, 0x00533fa0, false},
     {Id::AllStats, "All stats", Group::Stats, Kind::Level, "Every stat at the level you choose. Scores still count, but not at 13.", "", 0, 0, kStatsWord, true},
     {Id::AllLevels, "All levels", Group::Unlocks, Kind::Switch, "Every level is open.", "UTRUSTRULSSUOOUR", 0x8112bf6a, 0x1a348ccc, 0x0056a8e4, true},
-    {Id::SecretNames, "Secret names", Group::Unlocks, Kind::Switch, "A created skater named after one of the game's makers gets that person's looks.", "USSTRUOT", 0x9b70c632, 0, 0x0056a904, true},
+    {Id::SecretNames, "Secret names", Group::Unlocks, Kind::Switch, "Name a created skater after one of the game's makers, such as Kage or Mick West, to get that person's looks.", "USSTRUOT", 0x9b70c632, 0, 0x0056a904, true},
     {Id::Developer, "Developer mode", Group::Game, Kind::Switch, "Left over from the game's makers. The original crashes when a level starts with it on, so its code does nothing here.", "XXXTUTUXTO", 0x70153315, 0, 0x0056a86c, true, false},
-    {Id::AllSkaters, "All skaters", Group::Unlocks, Kind::Once, "Every hidden skater can be chosen.", "SORTOROTRSRUULUS", 0x317f1f9d, 0x553dc48b, 0, true},
+    {Id::AllSkaters, "All skaters", Group::Unlocks, Kind::Once, "Opens Spider-Man, Officer Dick, Private Carrera and Tony Hawk's McSqueeb style. Scores still count.", "SORTOROTRSRUULUS", 0x317f1f9d, 0x553dc48b, 0, false},
     {Id::Cash, "$5,000", Group::Actions, Kind::Once, "Gives your skater $5,000.", "XDLRDLR", 0x0517f426, 0, 0, true},
     {Id::AllGaps, "All gaps", Group::Actions, Kind::Once, "Marks every gap in the gap list as found.", "DULLOLUTTURSSUX", 0xb130bfc4, 0x7cff03f2, 0, true},
     {Id::CareerSkater, "Finish career", Group::Actions, Kind::Once, "Finishes the career of the skater you are playing.", "OLUROLURXOLUROLUR", 0x2ab86343, 0xe94e5fa1, 0, true},

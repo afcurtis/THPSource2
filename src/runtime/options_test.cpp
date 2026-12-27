@@ -231,6 +231,29 @@ void test_the_added_cheats() {
         w.options.cheats_refresh(kPage);
         CHECK(value(w, 0) == 1 && value(w, 1) == 1 && value(w, 2) == 1 && value(w, 3) == 10);
     }
+    {
+        World w;                                  // the hidden skaters' lines: ids 0 to 2 and Private Carrera's 0x40; "???" and not to be chosen while shut
+        constexpr std::uint32_t kFlags = 0x0053a514;
+        const std::uint32_t ids[4] = {1, 2, 0x40, 0};
+        const auto row = [](int k) { return kItems + 0x100 * static_cast<std::uint32_t>(k); };
+        for (int k = 0; k < 4; ++k) {
+            w.mem.set32(row(k) + 8, ids[k]);
+            w.mem.set32(row(k) + 0x50, kItems + 0x1000);
+            w.mem.set32(kPage + 0xb0 + 4 * static_cast<std::uint32_t>(k), row(k));
+        }
+        w.mem.set32(kFlags, 0x218);                   // Tony Hawk's row: a style held back
+        w.mem.set32(kFlags + 0x170, 0x100);
+        w.mem.set32(kFlags + 2 * 0x170, 0x40);
+        w.mem.set32(kFlags + 2 * 0x170 - 4, 1);       // Officer Dick open
+        w.mem.set32(kFlags + 3 * 0x170, 0x80);
+        const auto lit = [&](int k) { return w.mem.u8(row(k) + 0xc) != 0; };
+        w.options.cheats_refresh(kPage);
+        CHECK(!lit(0) && lit(1) && lit(2) && !lit(3));
+        w.mem.set32(kFlags, 0x200);
+        w.mem.set32(kFlags + 0x170 - 4, 1);
+        w.options.cheats_refresh(kPage);
+        CHECK(lit(0) && lit(1) && lit(2) && lit(3));
+    }
     host_options().cheats_menu = false;
     {
         World w;                                  // switched off: an id past the 17 is retail's to judge, nothing of ours is written

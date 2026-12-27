@@ -1,6 +1,6 @@
 # Cheats
 
-Agent notes (plan Cheats.md, 2026-12-27). Classic Mode only (a Quick Start is Classic); any cheat on keeps scores, records and trophies from counting, except Stud, All stats up to 10 and No blood.
+Agent notes (plan Cheats.md, 2026-12-27). Classic Mode only (a Quick Start is Classic); any cheat on keeps scores, records and trophies from counting, except Stud, All stats up to 10, No blood and All skaters.
 Settings: `docs/launcher/settings.md` (grep `OT_CHEATS`, `OT_UNLOCK`, `OT_CHEAT_BANNER`). The banner's drawing: `docs/launcher/trophies.md`.
 
 ## The original's cheats
@@ -41,7 +41,7 @@ Settings: `docs/launcher/settings.md` (grep `OT_CHEATS`, `OT_UNLOCK`, `OT_CHEAT_
 
 ## The game's Cheats menu
 
-- **The list, in order:** the 17 (McSqueeb, Spider-Man, Officer Dick as "NAME: unlocked"), then 10x trick points, Jetpack, Low gravity, Fast game, No blood, All stats (Own, 5 to 10, 13), All levels, Secret names, All skaters, $5,000, All gaps, Finish career, Finish every career, Back. `cheats::menu_row(cheat)` says which rows are added, `changes_career(id)` which ask first, `kStatLevels` / `next_stat_level` the levels. The launcher's list: the same rows, the `Once` ones as in-game only.
+- **The list, in order:** the 14 switches of the 17 (from Skip to restart), then 10x trick points, Jetpack, Low gravity, Fast game, No blood, All stats (Own, 5 to 10, 13), All levels, Secret names, All skaters, the hidden skaters' lines (Spider-Man, Officer Dick, Private Carrera, Tony's McSqueeb style; `cheats_show_skaters`: read from the skater rows, "???" while shut, Private Carrera "find all gaps", after the All gaps cheat "play a level", as the game opens her after a run; moved here from the top 2026-12-27, the person's ask), $5,000, All gaps, Finish career, Finish every career, Back. `cheats::menu_row(cheat)` says which rows are added, `changes_career(id)` which ask first, `kStatLevels` / `next_stat_level` the levels. The launcher's list: those with a switch (`switchable`), All skaters as one (`ticked`), and All movies (`OT_UNLOCK=movies`, no cheat of the table). Over the faces "Careers finished": a face is in color when that skater's career is 100%. The menu font has no brackets.
 - **Switch:** `host_options().cheats_menu` (`OT_CHEATS_MENU=1`, always sent by the launcher; never with `cheats_off`). In Arcade and Split Screen Options > Cheats is greyed.
 - **Code:** `options_controls.cpp`: `cheats_construct` (the "???" test is `0x00416940` there), `cheats_add_rows`, `cheats_add_question`, `cheats_ask`, `cheats_do`; `cheats_refresh` reads the words on each entry to Options, `cheats_store` writes ALL rows on leaving the page and on leaving Options. So nothing may change a cheat's word or byte behind an open Options screen. The rows ("???" or name) are built once per entry to Options.
 - **Stud is All stats 10:** changing one moves the other. With Stud not earned, All stats 10 writes the word only and Stud's row stays "???"; any other level switches Stud off.
@@ -59,13 +59,14 @@ Settings: `docs/launcher/settings.md` (grep `OT_CHEATS`, `OT_UNLOCK`, `OT_CHEAT_
 
 **Saves.** The save image is `0x00568a68`, 0x771 dwords, up to `0x0056a82c`: it HOLDS the cheat list (earned and value), the unlock flags `0x0056a68c` and the gaps. It does not hold the words from `0x0056a86c` on. A load runs `reset_runtime_state`, then `apply_cheats` (`career_save.cpp:177`). `prepare_save` is where a save is made ready.
 
-- **INI and variable:** `[Game] Cheats` = `OT_CHEATS` = `perfectbalance,weight=90,allstats=13` (key: the letters and digits of the name), `[Game] UnlockCheats` = `OT_UNLOCK=cheats`; both empty for Arcade and Split Screen. Code: `runtime/cheat_choice.hpp` (`Choice`, `choose`, `parse`, `format`, `tooltip`, `Layer`), `cheats_rows` in the launcher's `main.cpp`, `cheats_start` in `standalone_cheats.cpp`.
+- **INI and variable:** `[Game] Cheats` = `OT_CHEATS` = `perfectbalance,weight=90,allstats=13` (key: the letters and digits of the name), `[Game] UnlockCheats` = `OT_UNLOCK=cheats`; both empty for Arcade and Split Screen. Code: `runtime/cheat_choice.hpp` (`Choice`, `choose`, `parse`, `format`, `tooltip` (no pause codes in it, the person's wish), `Layer`), `cheats_rows` in the launcher's `main.cpp`, `cheats_start` in `standalone_cheats.cpp`.
 - **Layer:** the career's own 17 values are kept beside the image and the launcher's laid over them, only when an image is made or loaded (`host_options().career_replaced`), never at a poll. `cheats_chosen` (the Cheats page left, a code's button) makes what changed the player's: a list cheat goes into the career; one with a word of its own that the launcher had on stays as the player left it until they quit. `career_write` puts the career's own values in the image while `MmuKit::save_file` writes.
 - **Never the earned bytes:** `cheats_listed` (a bit a cheat) makes `Career::cheat_unlocked` answer yes; `cheat_earned` is the save's byte. The old build wrote all 17 as earned into careers saved with "All cheats unlocked": such a career keeps them (the person's own save has all 17; nothing tells them from earned ones).
 - **"???":** a cheat that is on has its name though not earned (a loaded career with one on could not be switched off otherwise).
 - **Polls come while `Career::reset_save_image` is still at work** at boot: the image counts as made once Weight's byte is not 0.
 - **Trophies and Progress:** a career finished by a cheat, or All gaps, is told by the save alone (`finished_by_cheat`, `gaps_by_cheat` in `career_saves.hpp`: all cash words of levels 0 to 7, or all gap words, full); that skater's goals, medals and cash, or the gaps, are left out. Menu and codes write the same words. Older saves too.
 - **Test:** `scripts/play/qs/launcher_cheats.py CASE ...` (name, save, load, own, unlock, finish, quick). Launcher pictures: `launcher_page.sh none consolepad:gameplay`.
+- **All skaters** from the launcher (`allskaters`) sets `unlock_skaters` (`cheats_start` answers it): opened again at every poll, never in the save. In the game's menu it is done once and a load or a new career shuts them again.
 
 ## Tests
 

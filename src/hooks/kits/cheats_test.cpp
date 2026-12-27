@@ -120,7 +120,7 @@ void test_rule() {
         } else if (cheat.kind == ct::Kind::Unlocked) {
             CHECK(ct::on_now(with(cheat.id, 1)) == 0);
         } else if (cheat.kind == ct::Kind::Once) {
-            CHECK(ct::on_now(with(cheat.id, 1)) == 0 && ct::stops_scores(fresh(), ct::bit(cheat.id)));   // used in this visit
+            CHECK(ct::on_now(with(cheat.id, 1)) == 0 && ct::stops_scores(fresh(), ct::bit(cheat.id)) == (cheat.id != Id::AllSkaters));   // used in this visit
         }
     }
     CHECK(ct::on_now(with(Id::NoBlood, 0)) == ct::bit(Id::NoBlood) && !stops(with(Id::NoBlood, 0)));
@@ -210,15 +210,13 @@ void test_queue() {   // one card at a time: the trophies first, the banner afte
 
 void test_choice() {
     std::set<std::string> keys;
-    for (const ct::Cheat& cheat : ct::kCheats) {   // a name of its own in the INI, a tooltip, the code in it
+    for (const ct::Cheat& cheat : ct::kCheats) {   // a name of its own in the INI, a tooltip
         CHECK(!ct::key(cheat).empty() && keys.insert(ct::key(cheat)).second);
         const std::string tip = ct::tooltip(cheat);
         CHECK(tip.size() > 20 && tip.back() == '.' && tip.rfind(cheat.text, 0) == 0);
-        CHECK((*cheat.code == '\0') == (tip.find("Pause code:") == std::string::npos));
+        CHECK(tip.find("ause code") == std::string::npos);
     }
     CHECK(ct::tooltip(ct::row(Id::TenTimes)).find("Scores and trophies stop counting.") != std::string::npos && ct::tooltip(ct::row(Id::Stud)).find("stop counting") == std::string::npos);
-    CHECK(ct::tooltip(ct::row(Id::NoBlood)).find("press Right Up Square Triangle.") != std::string::npos);
-    CHECK(ct::tooltip(ct::row(Id::AllStats)).find("press Up (5), Down (6), Left (7), Right (8), Circle (9), X Triangle Circle X X X (13), then Square Triangle Up Down.") != std::string::npos);
     ct::Choice c;
     ct::choose(c, Id::BigHead, 1);
     ct::choose(c, Id::KidMode, 1);
@@ -232,6 +230,8 @@ void test_choice() {
     ct::choose(c, Id::Cash, 1);
     ct::choose(c, Id::Weight, 100);
     CHECK(ct::format(c) == "kidmode" && !ct::parse("weight,developermode,mcsqueeb=1,perfectbalance=0").any());
+    c = ct::parse("allskaters,cash,allgaps");   // a switch in the launcher; those that change a career are not
+    CHECK(ct::format(c) == "allskaters" && c.count() == 1 && c.of(Id::AllSkaters) == 1);
 }
 
 struct Memory {   // the game's

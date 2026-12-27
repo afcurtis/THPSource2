@@ -39,6 +39,9 @@ constexpr std::uint32_t kAskNo = kKRows + 4 * 0x52;
 constexpr std::uint32_t kAskYes = kKRows + 4 * 0x53;
 constexpr std::uint32_t kAskList = kKRows + 4 * 0x54;
 constexpr std::uint32_t kAskStyle = kKRows + 4 * 0x55;
+constexpr std::uint32_t kFacesTitle = kKRows + 4 * 0x56;   // the line over the skaters' pictures, and its style
+constexpr std::uint32_t kFacesStyle = kKRows + 4 * 0x57;
+constexpr std::uint32_t kIdCarrera = 0x40;   // a line that only says something, as the ids 0 to 2 (cheats_show_skaters)
 constexpr std::uint32_t kIdTitle = 0x100;
 constexpr std::uint32_t kIdLine = 0x101;
 constexpr std::uint32_t kIdNo = 0x102;
@@ -425,7 +428,7 @@ std::uint32_t OptionsScreen::cheats_construct(std::uint32_t self, std::uint32_t 
     std::uint32_t memory = operator_new(0x350);
     std::uint32_t list = 0;
     if (memory != 0) {
-        list = menu_.scroll_construct(memory, 0, 0x2a, 0x200, 0x50, 1, 0x64, 2, 1);
+        list = menu_.scroll_construct(memory, 0, 0x2a, 0x200, host_options().cheats_menu ? 0x46 : 0x50, 1, 0x64, 2, 1);
     }
     options_controls_cheats_at(m_, self).set_field_ac(static_cast<Word>(list));
     memory = operator_new(0x17c);
@@ -458,6 +461,9 @@ std::uint32_t OptionsScreen::cheats_construct(std::uint32_t self, std::uint32_t 
     std::uint32_t count = 0;
     for (std::uint32_t cheat = 0; cheat < 0x11; ++cheat, ++count) {
         const std::uint32_t slot = self + kKRows + 4 * cheat;
+        if (host_options().cheats_menu && cheat < 3) {   // not retail: the three hidden skaters are no switches, their lines are below All skaters (cheats_add_rows)
+            continue;
+        }
         bool named = engine_value(0x00416940, {cheat}) != 0;
         if (!named && host_options().cheats_menu) {   // not retail: one that is on (a pause code, a loaded career) has its name, to switch it off
             const std::uint32_t value = engine_value(0x00416980, {cheat}) & 0xff;
@@ -480,10 +486,7 @@ std::uint32_t OptionsScreen::cheats_construct(std::uint32_t self, std::uint32_t 
                 memory = operator_new(0x54);
                 std::uint32_t row = 0;
                 if (memory != 0) {
-                    std::uint32_t name = engine_value(0x00416e30, {cheat});
-                    if (host_options().cheats_menu) {   // not retail: it is no switch
-                        name = scratch_text(0, m_.cstring(name, 0x14) + ": unlocked");
-                    }
+                    const std::uint32_t name = engine_value(0x00416e30, {cheat});
                     row = menu_.text_construct(memory, cheat, name, options_controls_cheats_at(m_, self).field_230());
                 }
                 set_word_at(m_, slot, row);
@@ -604,7 +607,48 @@ void OptionsScreen::cheats_add_rows(std::uint32_t self, std::uint32_t& count) {
         if (cheat.kind == cheats::Kind::Level) {
             cheats_show_stats(self, 0);
         }
+        if (cheat.id == cheats::Id::AllSkaters) {
+            for (const std::uint32_t skater : {1u, 2u, kIdCarrera, 0u}) {
+                const std::uint32_t line = menu_.text_construct(operator_new(0x54), skater, scratch_text(0, "???"), style);
+                set_word_at(m_, self + kKRows + 4 * count, line);
+                ++count;
+                vcall_list("list_v6", options_controls_cheats_at(m_, self).field_ac(), 6, {line});
+            }
+            cheats_show_skaters(self);
+        }
     }
+}
+
+// The hidden skaters' lines: which of them can be chosen now, whatever opened them. One that is not earned stays "???", as in retail; Private Carrera, whom retail's list
+// leaves out, says how she is found (the game opens her after a run with every gap found, front_load.cpp)
+void OptionsScreen::cheats_show_skaters(std::uint32_t self) {
+    const auto open = [&](std::uint32_t mask) {
+        for (std::uint32_t flags = 0x0053a514; flags < 0x0053c1d4; flags += kSkaterStride) {
+            if ((word_at(m_, flags) & mask) != 0) {
+                return mask == 0x200 ? (word_at(m_, flags) & 8) == 0 : word_at(m_, flags - 4) != 0;   // (0x200: a style, held back by the row's bit 8)
+            }
+        }
+        return false;
+    };
+    const auto put = [&](std::uint32_t id, const std::string& words, bool lit) {
+        const std::uint32_t row = cheats_row(self, id);
+        if (row != 0) {
+            set_byte_at(m_, row + 0xc, lit ? 1 : 0);
+            vcall_item("item_v8", row, 8, {scratch_text(0, words)});
+        }
+    };
+    const auto cheat = [&](std::uint32_t id, std::uint32_t mask, const char* words) {
+        const bool lit = open(mask);
+        put(id, lit ? words : "???", lit);
+    };
+    cheat(1, 0x100, "Spider-Man: unlocked");
+    cheat(2, 0x40, "Officer Dick: unlocked");
+    cheat(0, 0x200, "Tony's McSqueeb style: unlocked");
+    bool gaps = true;   // all, by the cheat
+    for (std::uint32_t k = 0; k < 0x21; ++k) {
+        gaps = gaps && global_word(m_, 0x0056a23c + 4 * k) == 0xffffffffu;
+    }
+    put(kIdCarrera, std::string("Private Carrera: ") + (open(0x80) ? "unlocked" : gaps ? "play a level" : "find all gaps"), true);
 }
 
 void OptionsScreen::cheats_add_question(std::uint32_t self) {
@@ -631,6 +675,17 @@ void OptionsScreen::cheats_add_question(std::uint32_t self) {
     set_byte_at(m_, text(kAskLine, kIdLine, "Changes your career", titles) + 0xc, 0);
     text(kAskNo, kIdNo, "No", style);
     text(kAskYes, kIdYes, "Yes", style);
+    const std::uint32_t small = menu_.properties_construct(operator_new(0x17c));
+    set_word_at(m_, self + kFacesStyle, small);
+    menu_.copy_font_fields(small + 4, titles + 4);
+    for (std::uint32_t offset = 0x150; offset <= 0x178; offset += 4) {
+        set_word_at(m_, small + offset, offset <= 0x154 ? 0x580 : word_at(m_, titles + offset));
+    }
+    const std::uint32_t faces = menu_.text_construct(operator_new(0x54), kIdTitle, scratch_text(0, "Careers finished"), small);
+    set_word_at(m_, self + kFacesTitle, faces);
+    set_byte_at(m_, faces + 0xc, 0);
+    set_word_at(m_, faces + 0x2c, 1);
+    menu_.item_set_position(faces, 0x100 - int_at(m_, faces + 0x14) / 2, 0x77);
     vcall_list("list_v1", list, 1, {word_at(m_, options_controls_cheats_at(m_, self).field_ac() + 8), word_at(m_, options_controls_cheats_at(m_, self).field_ac() + 0xc), 5});
     vcall_list("list_v2", list, 2);
     menu_.list_highlight(list, kIdNo);
@@ -673,6 +728,7 @@ void OptionsScreen::cheats_ask(std::uint32_t self, std::uint32_t id) {
     g_asked.id = id;
     const bool question = cheats::changes_career(cheat.id);
     cheats_say(self, cheat.name, question ? "Changes your career" : cheats_do(id), question);
+    cheats_show_skaters(self);
 }
 
 // Does it, as its pause code does (BitKit::cheat_code), and answers the line that says so (under 32 letters). "Finish career" takes the skater chosen in the menus
@@ -834,6 +890,9 @@ void OptionsScreen::cheats_draw(std::uint32_t self, std::int32_t x, std::int32_t
         }
     }
     w_.window_draw(self, x, y);
+    if (host_options().cheats_menu && word_at(m_, self + kFacesTitle) != 0) {
+        menu_.text_draw(word_at(m_, self + kFacesTitle));
+    }
     std::int32_t face_x = 0x40;
     std::int32_t face_x2 = -0x158;
     std::uint32_t row_at = 0x0053a514;
@@ -876,6 +935,7 @@ std::uint32_t OptionsScreen::cheats_step(std::uint32_t self) {
         g_asked.open = false;
         if (menu_.list_highlighted_id(word_at(m_, self + kAskList)) == kIdYes) {
             cheats_say(self, cheats::row(static_cast<cheats::Id>(g_asked.id)).name, cheats_do(g_asked.id), false);
+            cheats_show_skaters(self);
         }
         return 0;
     }
@@ -895,6 +955,9 @@ std::uint32_t OptionsScreen::cheats_step(std::uint32_t self) {
 
 // 0x00489240: every row shows the cheat's value (the weight's number, the others on or off).
 void OptionsScreen::cheats_refresh(std::uint32_t self) {
+    if (host_options().cheats_menu) {
+        cheats_show_skaters(self);
+    }
     for (std::uint32_t i = 0; i < 0x60; ++i) {
         const std::uint32_t row = word_at(m_, self + kKRows + 4 * i);
         if (row == 0) {
@@ -964,7 +1027,7 @@ void OptionsScreen::cheats_store(std::uint32_t self) {
 bool OptionsScreen::cheats_switchable(std::uint32_t self) {
     if (host_options().cheats_menu) {
         const std::uint32_t id = menu_.list_highlighted_id(options_controls_cheats_at(m_, self).field_ac());
-        if (g_asked.open || (added(id) && cheats::row(static_cast<cheats::Id>(id)).kind == cheats::Kind::Once)) {
+        if (g_asked.open || id == kIdCarrera || (added(id) && cheats::row(static_cast<cheats::Id>(id)).kind == cheats::Kind::Once)) {
             return false;
         }
     }

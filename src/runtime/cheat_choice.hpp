@@ -16,10 +16,11 @@
 
 namespace opentony::cheats {
 
-// A row of the launcher's section: the game's own menu's. switchable: the rest (the three skaters, the one-time ones) is only named there
-constexpr bool listed(const Cheat& cheat) { return in_list(cheat.id) || menu_row(cheat); }
+// On or off in the launcher. All skaters too, though the game's menu has it as done once: the host opens them again at every poll (OT_UNLOCK=skaters' way)
+constexpr bool ticked(const Cheat& cheat) { return cheat.kind == Kind::Switch || cheat.id == Id::AllSkaters; }
+// A row of the launcher's section: what the game's own menu has, without the skaters' lines and those that change a career
 constexpr bool switchable(const Cheat& cheat) {
-    return listed(cheat) && (cheat.kind == Kind::Switch || cheat.kind == Kind::Level || cheat.kind == Kind::Weight);
+    return (in_list(cheat.id) || menu_row(cheat)) && (ticked(cheat) || cheat.kind == Kind::Level || cheat.kind == Kind::Weight);
 }
 
 // A cheat's name in the INI: its letters and digits, small
@@ -81,7 +82,7 @@ inline std::string format(const Choice& choice) {
         if (v == 0 || (cheat.id == Id::AllStats && v == 10)) {   // (Stud says it)
             continue;
         }
-        out += (out.empty() ? "" : ",") + key(cheat) + (cheat.kind == Kind::Switch ? std::string() : "=" + std::to_string(v));
+        out += (out.empty() ? "" : ",") + key(cheat) + (ticked(cheat) ? std::string() : "=" + std::to_string(v));
     }
     return out;
 }
@@ -104,7 +105,7 @@ inline Choice parse(std::string_view text) {
             continue;
         }
         for (const Cheat& cheat : kCheats) {
-            if (switchable(cheat) && name == key(cheat) && (cheat.kind == Kind::Switch || !number.empty())) {
+            if (switchable(cheat) && name == key(cheat) && (ticked(cheat) || !number.empty())) {
                 const std::uint32_t v = number.empty() ? 1 : static_cast<std::uint32_t>(std::atoi(std::string(number).c_str()));
                 if (v != 0) {
                     choose(choice, cheat.id, v);
@@ -122,37 +123,9 @@ inline std::uint64_t bits(const Choice& choice) {
     return on;
 }
 
-// "Up, Down, Square" for "UDS"
-inline std::string code_words(std::string_view code) {
-    std::string out;
-    for (const char c : code) {
-        const char* word = c == 'U' ? "Up" : c == 'D' ? "Down" : c == 'L' ? "Left" : c == 'R' ? "Right" : c == 'T' ? "Triangle" : c == 'O' ? "Circle" : c == 'X' ? "X" : "Square";
-        out += (out.empty() ? "" : " ") + std::string(word);
-    }
-    return out;
-}
-// The launcher's tooltip: what it does, whether scores stop, how it is done when it is no switch, its pause code (PlayStation's names, as the game's codes are known by)
+// The launcher's tooltip: what it does and whether scores stop. (No pause code: the person found it not needed, 2026-12-27; docs/CHEATS.md)
 inline std::string tooltip(const Cheat& cheat) {
-    std::string out = cheat.text;
-    if (cheat.kind == Kind::Once) {
-        out += " Use it in the game: Options > Cheats.";
-        out += cheat.id == Id::AllSkaters ? "" : " Typed in a level, that run stops counting for scores and trophies.";
-    } else if (cheat.kind == Kind::Unlocked) {
-        out += " Earn it in a career, or tick Unlock all cheats.";
-    } else if (cheat.stops_scores && cheat.kind != Kind::Level) {
-        out += " Scores and trophies stop counting.";
-    }
-    if (cheat.kind == Kind::Level) {
-        out += " Pause codes: hold L1, press";
-        for (const StatCode& code : kStatCodes) {
-            const std::string_view whole = code.code;
-            out += (code.level == kStatCodes[0].level ? " " : ", ") + code_words(whole.substr(0, whole.size() - 4)) + " (" + std::to_string(code.level) + ")";
-        }
-        out += ", then " + code_words("STUD") + ".";
-    } else if (*cheat.code != '\0') {
-        out += " Pause code: hold L1, press " + code_words(cheat.code) + ".";
-    }
-    return out;
+    return std::string(cheat.text) + (cheat.stops_scores && cheat.kind != Kind::Level ? " Scores and trophies stop counting." : "");
 }
 
 // The launcher's cheats in the running game, apart from the career's own. `Memory`: byte(address), word(address), set_byte(address, v), set_word(address, v)

@@ -140,10 +140,10 @@ std::uint64_t cheats_on() { return runtime::host_options().cheats_off ? 0 : chea
 
 bool cheats_stop_scores() { return cheats::stops_scores(cheats_state(), cheats_on()); }
 
-void cheats_start(bool unlock_all) {
+bool cheats_start(bool unlock_all) {
     runtime::HostOptions& host = runtime::host_options();
     if (host.cheats_off) {
-        return;
+        return false;
     }
     const char* text = std::getenv("OT_CHEATS");
     const cheats::Choice choice = cheats::parse(text != nullptr ? text : "");
@@ -155,6 +155,7 @@ void cheats_start(bool unlock_all) {
         host.cheats_chosen = cheats_chosen;
         host.career_write = career_write;
     }
+    return choice.of(cheats::Id::AllSkaters) != 0;
 }
 
 void cheats_assume(std::uint64_t on) { g_banner.assume(on); }

@@ -5618,44 +5618,56 @@ private:
 
         section("THPS2 Classic Mode");
         check_row("Intro movies", "Play at startup.", settings.play_movies);
-        check_row("All movies unlocked", "Your save isn't changed.", settings.unlock_movies);
 
         section("THPS2 Classic Mode cheats");
         cheats_rows();
     }
 
-    // The cheats of runtime/cheats.hpp, by group in its order, as the game's Options > Cheats names them. What only the game does (the one-time ones, the hidden skaters) is a dim
-    // name there: no switch, but the keys and the controller stop on it, for its tooltip
+    // The cheats of runtime/cheats.hpp, by group in its order, as the game's Options > Cheats names them: those with a switch. The one-time ones
+    // change a career, so only the game has them (a line says where)
     void cheats_rows() {
         namespace ch = opentony::cheats;
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextColored(kDim, "%s", "On from the start of Classic Mode, and never saved. Arcade Mode has no cheats.");
-        ImGui::TextColored(kDim, "%s", "With a cheat on, scores, records and trophies don't count. Stud, stats up to 10 and No blood are fine.");
+        ImGui::TextColored(kDim, "%s", "With a cheat on, scores, records and trophies don't count. Stud, stats up to 10, No blood, All skaters and All movies are fine.");
+        ImGui::TextColored(kDim, "%s", "$5,000, All gaps and Finish career are in the game: Options > Cheats.");
         ImGui::PopTextWrapPos();
-        check_row("Unlock all cheats", "Names every cheat in the game's Cheats menu and opens its three hidden skaters. Switches nothing on. Your save isn't changed.", settings.unlock_cheats);
-        const int on = settings.cheats.count();
+        check_row("Unlock all cheats", "Names every cheat in the game's Cheats menu and opens Spider-Man, Officer Dick and Tony Hawk's McSqueeb style. Switches nothing on. Your save isn't changed.", settings.unlock_cheats);
+        const int on = settings.cheats.count() + (settings.unlock_movies ? 1 : 0);
         const std::string count = on == 0 ? "No cheats on" : on == 1 ? "1 cheat on" : std::to_string(on) + " cheats on";
         row(count.c_str(), nullptr);
         ImGui::BeginDisabled(on == 0);
         if (button("Turn all off", "Switches every cheat below off.")) {
             settings.cheats = {};
+            settings.unlock_movies = false;
         }
         ImGui::EndDisabled();
 
         const float least = ImGui::GetFontSize() * 14.0f;
         const int columns = std::clamp(static_cast<int>(ImGui::GetContentRegionAvail().x / least), 1, 3);
         for (std::size_t group = 0; group < ch::kGroupNames.size(); ++group) {
+            const auto shown = [group](const ch::Cheat& cheat) { return static_cast<std::size_t>(cheat.group) == group && ch::switchable(cheat); };
+            if (std::none_of(ch::kCheats.begin(), ch::kCheats.end(), shown)) {
+                continue;
+            }
             ImGui::Spacing();
             ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(kDim, "%s", static_cast<ch::Group>(group) == ch::Group::Actions ? "Actions (in the game only)" : ch::kGroupNames[group]);
+            ImGui::TextColored(kDim, "%s", ch::kGroupNames[group]);
             if (!ImGui::BeginTable(ch::kGroupNames[group], columns, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoSavedSettings)) {
                 continue;
             }
             for (const ch::Cheat& cheat : ch::kCheats) {
-                if (static_cast<std::size_t>(cheat.group) == group && ch::listed(cheat)) {
+                if (shown(cheat) && cheat.id != ch::Id::SecretNames) {
                     ImGui::TableNextColumn();
                     cheat_cell(cheat);
                 }
+            }
+            if (static_cast<ch::Group>(group) == ch::Group::Unlocks) {   // beside All levels and All skaters: the movies, a setting of ours (OT_UNLOCK=movies)
+                ImGui::TableNextColumn();
+                ImGui::Checkbox("All movies", &settings.unlock_movies);
+                tooltip("Opens every movie in the game's movie list. Scores still count.");
+                ImGui::TableNextColumn();
+                cheat_cell(ch::row(ch::Id::SecretNames));
             }
             ImGui::EndTable();
         }
@@ -5666,13 +5678,13 @@ private:
         const std::string tip = ch::tooltip(cheat);
         const std::uint32_t now = settings.cheats.of(cheat.id);
         ImGui::PushID(cheat.name);
-        if (cheat.kind == ch::Kind::Switch) {
+        if (ch::ticked(cheat)) {
             bool on = now != 0;
             if (ImGui::Checkbox(cheat.name, &on)) {
                 ch::choose(settings.cheats, cheat.id, on ? 1 : 0);
             }
             tooltip(tip.c_str());
-        } else if (ch::switchable(cheat)) {   // All stats and Weight: a short list
+        } else {   // All stats and Weight: a short list
             const bool level = cheat.kind == ch::Kind::Level;
             const auto words = [level](std::uint32_t v) { return v == 0 ? std::string(level ? "Own" : "100") : std::to_string(v); };
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4.5f);
@@ -5696,12 +5708,6 @@ private:
             }
             ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
             ImGui::TextUnformatted(cheat.name);
-            tooltip(tip.c_str());
-        } else {
-            ImGui::AlignTextToFramePadding();
-            ImGui::PushStyleColor(ImGuiCol_Text, kDim);
-            ImGui::Selectable(cheat.name, false, ImGuiSelectableFlags_None, ImVec2(ImGui::CalcTextSize(cheat.name).x, 0.0f));
-            ImGui::PopStyleColor();
             tooltip(tip.c_str());
         }
         ImGui::PopID();

@@ -3,16 +3,19 @@
 Cases (plans Cheats.md M2), each a start of its own through the real menus (Options, Cheats), with pictures (sheet.png) and the words the cheats live in:
   rows     nothing earned: every added switch on, left, come back; every one-time cheat with No, then with Yes; saved nowhere
   said     what the one-time cheats say when done, and Esc on the question
+  skaters  the hidden skaters' lines below All skaters: nothing earned, then after All skaters, then after All gaps
+  opened   the same lines with the launcher's All skaters on
   earned   all 17 earned (poked): the whole list; Stud with All stats, Big head with Kid mode
   level    several on in the menu, then a level of a Single Session (a new career would clear those the original clears): the banner and the skater's words
   save     Perfect balance and Wireframe (earned by a poke), 10x and Low gravity on, a career saved (Options, Saved data) into the scratch folder
   load     that save loaded in a new start with 10x on: the list cheats are back, 10x is off, as in retail
   names    Secret names on, a created skater named Kage: the maker's looks and age
   maker    Developer mode (poked; it has no row) in a Single Session: the game crashes as the level starts (2026-12-27), so it is no menu row
-build/play/qs/cheats-menu-CASE/: run.txt, frame_<n>.png, sheet.png, saves/. About a minute a case.
+build/play/qs/cheats-menu-CASE/: run.txt, frame_<n>.png, sheet.png, saves/. About a minute a case; side by side with a WINEPREFIX each (.tools/wineprefix-head-w00..w05).
 """
 from __future__ import annotations
 
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -67,6 +70,8 @@ def play(case: str, keys: Keys, extra: dict[str, str] | None = None, polls: int 
     env = {"OT_CHEATS_MENU": "1", "OT_CHEAT_BANNER": "1", "OPENTONY_SAVES_DIR": sw._wine_z_path(saves), "OT_STATS_FILE": sw._wine_z_path(saves / "stats.tsv"),
            "OT_TROPHY_SHOTS": sw._wine_z_path(out), "OT_VIDEO_DIR": sw._wine_z_path(out), "OT_VIDEO_SDL": sw._wine_z_path(sdl3.dll_path("x64").parent) + "\\",
            "OT_VIDEO_SHOTS": ",".join(str(f) for f in keys.shots), "OT_WATCH_WORDS": WORDS, "OT_AUDIO": "dummy", **(extra or {})}
+    if "WINEPREFIX" in os.environ:
+        env.setdefault("WINEPREFIX", os.environ["WINEPREFIX"])
     _, text = sb.run_standalone(f"cheats-menu-{case}", {"name": case, "deliveries": 2 * (polls or keys.at + 60), "every": 2, "keys": keys.keys, "masks": []}, extra=env)
     (out / "run.txt").write_text(text)
     pictures = []
@@ -98,13 +103,19 @@ def main() -> int:
         keys = cheats_page()
         if case == "rows":
             keys.press("shot right down right down right down right down shot right down right*7 shot down right down right down shot")
-            keys.press("enter shot enter down " + yes_no * 4 + "shot enter +40 enter +40 shot up*5 shot up*4 shot up*5 shot")
+            keys.press("enter shot enter down*5 " + yes_no * 4 + "shot enter +40 enter +40 shot up*5 shot up*4 shot up*5 shot")
             play(case, keys)
         elif case == "said":   # (a picture is of a moment up to 80 polls after its key: the frames run ahead of the polls)
-            keys.press("down*8 enter shot +120 enter down enter down enter shot +120 enter down*2 enter down enter shot +120 enter enter shot +120 esc shot +120")
+            keys.press("down*8 enter shot +120 enter down*5 enter down enter shot +120 enter down*2 enter down enter shot +120 enter enter shot +120 esc shot +120")
             play(case, keys)
+        elif case == "skaters":
+            keys.press("+20 shot +60 down*9 +20 shot +100 down*2 enter down enter +20 enter up*2 +20 shot +100 up enter enter down*4 +20 shot +100")
+            play(case, keys)
+        elif case == "opened":
+            keys.press("down*12 +20 shot +100")
+            play(case, keys, {"OT_CHEATS": "allskaters"})
         elif case == "earned":
-            keys.press("+20 shot down*4 right shot down*7 right shot up*4 right shot down*15 +20 shot left +10 shot up*15 +20 shot down*15 right +10 shot up*15 +20 shot")
+            keys.press("+20 shot down right shot down*7 right shot up*4 right shot down*15 +20 shot left +10 shot up*15 +20 shot down*15 right +10 shot up*15 +20 shot")
             keys.press("up*8 +20 shot up*8 +20 shot up*6 +20 shot esc +60 shot")
             play(case, keys, {"OT_POKE_AT_POLL": earned, "OT_WATCH_WORDS": WORDS + lists})
         elif case == "level":
@@ -112,7 +123,7 @@ def main() -> int:
             keys.press("+300 shot +60 shot +60 shot +60 shot +100 space +20 shot +20 shot +20 shot +40 shot")
             play(case, keys)
         elif case == "save":
-            keys.press("down*5 right down*4 right down*8 right down*2 right +20 shot esc +60 up +10 enter +60 shot down enter +200 shot enter +100 shot enter +100 shot enter +100 shot enter +100 shot")
+            keys.press("down*2 right down*4 right down*8 right down*2 right +20 shot esc +60 up +10 enter +60 shot down enter +200 shot enter +100 shot enter +100 shot enter +100 shot enter +100 shot")
             play(case, keys, {"OT_POKE_AT_POLL": earned, "OT_WATCH_WORDS": WORDS + lists})
         elif case == "load":
             keys.press("right +20 shot esc +60 up +10 enter +60 shot enter +200 shot enter +100 shot enter +100 shot enter +100 shot left +40 enter +160 down*5 enter +60 shot down*5 +20 shot down*4 +20 shot")

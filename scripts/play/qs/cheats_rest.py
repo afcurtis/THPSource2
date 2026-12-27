@@ -60,7 +60,7 @@ def case(name: str) -> tuple[Keys, dict[str, str]]:
     if name == "unlocked":
         return Keys().press("right +60 enter +120 " + "shot +110 left " * 6 + "+200"), env | {"OT_UNLOCK": "cheats"}
     if name == "created":
-        keys = Keys().press("right*4 +60 enter +160 enter +400 down*6 +10 enter +200 shot up +20 enter +300 shot up +20 enter +300 shot esc +200 shot right*3 +60 enter +200 shot left*6 +60 shot esc +200 left +40 enter +160 down*5 enter +40 down*9 enter down enter +40 shot +60 enter down*2 enter down enter +40 shot +60 enter +40 ")
+        keys = Keys().press("right*4 +60 enter +160 enter +400 down*6 +10 enter +200 shot up +20 enter +300 shot up +20 enter +300 shot esc +200 shot right*3 +60 enter +200 shot left*6 +60 shot esc +200 left +40 enter +160 down*5 enter +40 down*10 enter down enter +40 shot +60 enter down*2 enter down enter +40 shot +60 enter +40 ")
         return keys.press(lc.SAVE + " esc +60 esc +200 right +60 enter +200 shot enter +200 shot"), env
     if name == "handload":
         kept = OUT / "cheats-rest-two"
