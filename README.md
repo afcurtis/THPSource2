@@ -148,7 +148,7 @@ for you. For anything else, [open an issue](https://github.com/afcurtis/THPSourc
 ## Credits
 
 - **[OpenTony](https://github.com/tritao/OpenTony)** by João Matos (tritao). THPSource2 is built on its foundation.
-- **PARTYMOD for THPS2** by PARTYMANX: a helpful guide to modding THPS2 PC.
+- **PARTYMOD for THPS2** by PARTYMANX: the launcher's settings and the THPS1 levels' data come from it, and it was a helpful guide to modding THPS2 PC.
 - **thps2-tools** by JayFoxRox, the **THPS2 Cumulative Patch** and **thps2-demo-decomp**: research and cross-checks.
 - **SDL3**, **Dear ImGui**, **FFmpeg**, **zlib** and **llvm-mingw**.
 
