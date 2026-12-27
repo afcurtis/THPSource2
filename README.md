@@ -6,10 +6,8 @@
 
 ## THPS1+2+3+4, restored
 
-Drop into the Warehouse. Dodge taxis in New York. Then take the same skater to the Foundry and College. The original generation of Tony Hawk's
-Pro Skater is together in one game, on modern Windows and Linux.
-
-This isn't a remake. It's the original levels on the original engine: a full decompilation of the PC version of THPS2, rebuilt to run natively.
+The original generation of Tony Hawk's Pro Skater, together in one game. This isn't a remake: it's the original levels on the original engine.
+THPSource2 is a full decompilation of the PC version of THPS2, rebuilt to run natively on modern Windows and Linux.
 
 <table>
 <tr>
@@ -18,15 +16,15 @@ This isn't a remake. It's the original levels on the original engine: a full dec
 </tr>
 <tr>
 <td><b>THPS1</b> · Warehouse</td>
-<td><b>THPS2</b> · New York City. Mind the taxis.</td>
+<td><b>THPS2</b> · New York City</td>
 </tr>
 <tr>
 <td><img src="docs/images/readme-thps3-foundry.gif" alt="Spider-Man skating the Foundry from THPS3"></td>
 <td><img src="docs/images/readme-thps4-college.gif" alt="A long manual and grind combo across College from THPS4 at night"></td>
 </tr>
 <tr>
-<td><b>THPS3</b> · Foundry, with Spider-Man</td>
-<td><b>THPS4</b> · College, after dark</td>
+<td><b>THPS3</b> · Foundry</td>
+<td><b>THPS4</b> · College</td>
 </tr>
 </table>
 
@@ -35,7 +33,7 @@ This isn't a remake. It's the original levels on the original engine: a full dec
 > **No game files are included.** You need your own copy of the PC game. THPSource2 is a fan project, not affiliated with or endorsed by
 > Activision, Neversoft or Tony Hawk. Tony Hawk's Pro Skater is a trademark of Activision.
 
-## Classic or brand new
+## Classic Mode and Arcade Mode
 
 <table>
 <tr>
@@ -44,14 +42,13 @@ This isn't a remake. It's the original levels on the original engine: a full dec
 </tr>
 <tr>
 <td><b>Classic Mode.</b> THPS2 as you remember it: the wheel menu, career and saves, with your settings applied.</td>
-<td><b>Arcade Mode.</b> The new way in: pick a level from any game you own and go. Career, Speed Run, Gap Attack, Single Session and Free Skate.</td>
+<td><b>Arcade Mode.</b> Pick a level from any game you own and go: Career, Speed Run, Gap Attack, Single Session and Free Skate.</td>
 </tr>
 </table>
 
-Bring a friend for **Split Screen** (Free Skate, Trick Attack, Graffiti, Tag, Horse, Combo Duel and Gap Hunt), or build your own level in the
-**Park Editor**: parks up to 100x100, stacks up to 10 high, 32 gaps, and undo.
+There's also **Split Screen** (Free Skate, Trick Attack, Graffiti, Tag, Horse, Combo Duel and Gap Hunt) and the **Park Editor**: parks up to 100x100, stacks up to 10 high, 32 gaps, and undo.
 
-## Things you couldn't do in 2000
+## What's new
 
 <table>
 <tr>
@@ -59,18 +56,18 @@ Bring a friend for **Split Screen** (Free Skate, Trick Attack, Graffiti, Tag, Ho
 <td width="50%"><img src="docs/images/readme-first-person.gif" alt="Skating a half-pipe and grinding in first person"></td>
 </tr>
 <tr>
-<td><b>Drive the School II golf cart</b> on any level in Arcade Mode's Free Skate. Yes, it does flips.</td>
-<td><b>Skate in first person.</b> Every spin, grind and bail through your skater's own eyes, if you have the stomach for it.</td>
+<td><b>Drive the School II golf cart</b> on any level in Arcade Mode's Free Skate.</td>
+<td><b>Skate in first person</b>, if you have the stomach for it.</td>
 </tr>
 </table>
 
 - **Speed Run:** get every goal on a level as fast as you can, with split times against your best
 - **Gap Attack:** two minutes, and only gaps score. Every gap glows so you can hunt them down
-- **Mix the games' moves.** Revert in the Hangar, spine transfer in the Warehouse, or play each level the way it was made
 - **A career for every game**, including THPS4's free-roam goals with no two-minute clock
-- **Skate at sunrise or in the snow.** Set the time of day and the weather
-- **Look sharp.** Up to 240 fps, any resolution including ultrawide, no fog, and upscaled texture/font options
-- **Keep coming back.** 100+ trophies, leaderboards and progress for every level and skater
+- **Moves on any level.** Reverts in the Hangar, spine transfers in the Warehouse, or each level played the way it was made
+- **Modern looks.** Up to 240 fps, any resolution including ultrawide, no fog, and upscaled texture/font options
+- **Time of day and weather**, from a clear sunrise to a snowy night
+- **100+ trophies**, leaderboards and progress for every level and skater
 
 ## The games
 
